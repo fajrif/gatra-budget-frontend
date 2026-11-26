@@ -47,6 +47,7 @@ const DETAIL_COLUMNS: { key: ValueKey; label: string }[] = [
   { key: 'total_pengeluaran', label: 'Total Pengeluaran' },
   { key: 'tagihan', label: 'Tagihan' },
   { key: 'penerimaan', label: 'Penerimaan' },
+  { key: 'potongan', label: 'Potongan' },
   { key: 'manajemen_fee', label: 'Manajemen Fee' },
   { key: 'selisih', label: 'Selisih' },
 ];

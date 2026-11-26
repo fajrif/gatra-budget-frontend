@@ -92,7 +92,7 @@ const InvoiceMonitoring = () => {
     [groups, projects],
   );
   const reportYear = searched?.year ?? year;
-  const { lines, total, paid, unpaid, invoiceCount } = useMemo(
+  const { lines, total, received, deductions, unpaid, invoiceCount } = useMemo(
     () => buildMonitoringLines(invoices ?? [], reportYear),
     [invoices, reportYear],
   );
@@ -124,7 +124,8 @@ const InvoiceMonitoring = () => {
     });
     data.push(
       totalLine('Total', total),
-      totalLine('Total Dibayarkan', paid),
+      totalLine('Total Diterima', received),
+      totalLine('Total Potongan', deductions),
       totalLine('Total Belum Dibayar', unpaid),
     );
 
@@ -321,10 +322,19 @@ const InvoiceMonitoring = () => {
                     </TableRow>
                     <TableRow>
                       <TableCell colSpan={5} className="font-semibold">
-                        Total Dibayarkan
+                        Total Diterima
                       </TableCell>
                       <TableCell className="text-right font-semibold whitespace-nowrap">
-                        {formatRupiah(paid)}
+                        {formatRupiah(received)}
+                      </TableCell>
+                      <TableCell />
+                    </TableRow>
+                    <TableRow>
+                      <TableCell colSpan={5} className="font-semibold">
+                        Total Potongan
+                      </TableCell>
+                      <TableCell className="text-right font-semibold whitespace-nowrap">
+                        {formatRupiah(deductions)}
                       </TableCell>
                       <TableCell />
                     </TableRow>

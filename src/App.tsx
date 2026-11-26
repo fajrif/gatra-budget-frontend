@@ -20,6 +20,7 @@ import Clients from '@/pages/masters/Clients';
 import ContractTypes from '@/pages/masters/ContractTypes';
 import CostTypes from '@/pages/masters/CostTypes';
 import OperationalCostTypes from '@/pages/masters/OperationalCostTypes';
+import DeductionTypes from '@/pages/masters/DeductionTypes';
 import ProjectGroups from '@/pages/masters/ProjectGroups';
 
 // Projects (open to any authenticated user)
@@ -225,6 +226,17 @@ function App() {
                   <ProtectedRoute adminOnly>
                     <Layout>
                       <OperationalCostTypes />
+                    </Layout>
+                  </ProtectedRoute>
+                }
+              />
+
+              <Route
+                path="/deduction-types"
+                element={
+                  <ProtectedRoute adminOnly>
+                    <Layout>
+                      <DeductionTypes />
                     </Layout>
                   </ProtectedRoute>
                 }

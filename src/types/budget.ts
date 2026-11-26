@@ -136,7 +136,31 @@ export interface CostOperation {
   updated_at: ISODateString;
 }
 
-/** Submit = billed, Kliring = paid (tgl_bayar required). */
+/** Mirrors `models.DeductionType`: master potongan (PPh Badan, Denda, ...). */
+export interface DeductionType {
+  id: UUID;
+  nama: string;
+  deskripsi?: string | null;
+  created_at: ISODateString;
+  updated_at: ISODateString;
+}
+
+/**
+ * One deduction (potongan) taken from an invoice at Kliring. The sum of an
+ * invoice's deductions plus its nilai_penerimaan equals its nilai.
+ */
+export interface InvoiceDeduction {
+  id: UUID;
+  invoice_id: UUID;
+  deduction_type_id: UUID;
+  deduction_type?: DeductionType | null;
+  jumlah: number;
+  keterangan?: string | null;
+  created_at: ISODateString;
+  updated_at: ISODateString;
+}
+
+/** Submit = billed, Kliring = paid (tgl_bayar and nilai_penerimaan required). */
 export type InvoiceStatus = 'Submit' | 'Kliring';
 
 /**
@@ -145,7 +169,11 @@ export type InvoiceStatus = 'Submit' | 'Kliring';
  */
 export type PaymentMethod = 'Kontrak' | 'SPR';
 
-/** Mirrors `models.Invoice`. `manajemen_fee` is a fixed amount typed in by the user. */
+/**
+ * Mirrors `models.Invoice`. `nilai` is the billed amount (Nilai Tagihan);
+ * `nilai_penerimaan` is what the client actually paid (null while Submit) and
+ * `deductions` explain the gap. `manajemen_fee` is a fixed amount typed in by the user.
+ */
 export interface Invoice {
   id: UUID;
   no_invoice: string;
@@ -159,6 +187,8 @@ export interface Invoice {
   /** Months (YYYY-MM) this invoice bills for; may differ from tgl_tagihan/tgl_bayar. */
   periode_tagihan: string[];
   nilai: number;
+  nilai_penerimaan?: number | null;
+  deductions?: InvoiceDeduction[];
   description?: string | null;
   manajemen_fee: number;
   created_by: string;
@@ -184,6 +214,8 @@ export interface ProjectSummary {
   absorption_alert: boolean;
   total_invoice: number;
   total_kliring: number;
+  total_penerimaan: number;
+  total_potongan: number;
   total_outstanding: number;
   total_manajemen_fee: number;
   profit_margin: number;
@@ -200,6 +232,8 @@ export interface MonthlyReportRow {
   total_pengeluaran: number;
   tagihan: number;
   penerimaan: number;
+  /** Deductions taken at Kliring: nilai - nilai_penerimaan. */
+  potongan: number;
   manajemen_fee: number;
   selisih: number;
 }
@@ -211,6 +245,7 @@ export interface MonthlyReportTotals {
   total_pengeluaran: number;
   tagihan: number;
   penerimaan: number;
+  potongan: number;
   manajemen_fee: number;
   selisih: number;
 }

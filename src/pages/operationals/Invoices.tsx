@@ -10,6 +10,8 @@ import { Plus, Upload, FileText } from 'lucide-react';
 import ImportExcelDialog from '@/components/dialogs/operationals/ImportExcelDialog';
 import { useToast } from '@/components/ui/use-toast';
 import AddEditInvoiceDialog from '@/components/dialogs/operationals/AddEditInvoiceDialog';
+import KliringInvoiceDialog from '@/components/dialogs/operationals/KliringInvoiceDialog';
+import { useConfirm } from '@/hooks/useConfirm';
 import { createInvoicesColumnDefs, defaultColDef } from '@/config/invoicesGridColumns';
 import { getErrorMessage } from '@/utils/getErrorMessage';
 import type { Invoice } from '@/types';
@@ -20,7 +22,10 @@ const Invoices = () => {
   const gridRef = useRef<AgGridReact | null>(null);
   const [showDialog, setShowDialog] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [showKliring, setShowKliring] = useState(false);
   const [editingItem, setEditingItem] = useState<Invoice | null>(null);
+  const [kliringItem, setKliringItem] = useState<Invoice | null>(null);
+  const confirm = useConfirm();
 
   const { data, isLoading } = useQuery({
     queryKey: ['invoices'],
@@ -43,6 +48,23 @@ const Invoices = () => {
     },
   });
 
+  const cancelKliringMutation = useMutation({
+    mutationFn: (id: string) => invoicesAPI.cancelKliring(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['reports'] });
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      toast({ title: 'Success', description: 'Kliring invoice dibatalkan.', variant: 'success' });
+    },
+    onError: (err) => {
+      toast({
+        title: 'Error',
+        description: getErrorMessage(err, 'Gagal membatalkan kliring.'),
+        variant: 'destructive',
+      });
+    },
+  });
+
   // ActionMenuCellRenderer already confirms destructive actions before calling
   // onDelete, so this just performs the mutation.
   const handleDelete = useCallback(
@@ -50,6 +72,17 @@ const Invoices = () => {
       deleteMutation.mutate(row.id);
     },
     [deleteMutation],
+  );
+
+  const handleCancelKliring = useCallback(
+    async (row: Invoice) => {
+      const ok = await confirm({
+        message: `Batalkan kliring invoice ${row.no_invoice}? Nilai penerimaan dan potongan akan dihapus dan invoice kembali Submit.`,
+        variant: 'danger',
+      });
+      if (ok) cancelKliringMutation.mutate(row.id);
+    },
+    [confirm, cancelKliringMutation],
   );
 
   const columnDefs = useMemo(
@@ -60,14 +93,25 @@ const Invoices = () => {
           setShowDialog(true);
         },
         onDelete: handleDelete,
+        onKliring: (row: Invoice) => {
+          setKliringItem(row);
+          setShowKliring(true);
+        },
+        onCancelKliring: handleCancelKliring,
       }),
-    [handleDelete],
+    [handleDelete, handleCancelKliring],
   );
 
   const finishSubmit = (shouldRefresh: boolean) => {
     if (shouldRefresh) queryClient.invalidateQueries({ queryKey: ['invoices'] });
     setShowDialog(false);
     setEditingItem(null);
+  };
+
+  const finishKliring = (shouldRefresh: boolean) => {
+    if (shouldRefresh) queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    setShowKliring(false);
+    setKliringItem(null);
   };
 
   return (
@@ -81,7 +125,7 @@ const Invoices = () => {
         </div>
         <AboutCard icon={FileText} title="Tentang Invoice" storageKey="invoice_card">
           <p className="text-sm text-slate-700 mb-3">
-            Seluruh tagihan proyek. Penerimaan pembayaran per bulan dapat dilihat di Laporan Tahunan.
+            Seluruh tagihan proyek. Tagihan dibuat dulu (Submit); saat klien membayar, pakai aksi Kliring di baris invoice untuk mencatat nilai yang benar-benar diterima beserta potongannya. Penerimaan per bulan dapat dilihat di Laporan Tahunan.
           </p>
           <div className="space-y-1 text-sm text-slate-600">
             <p>
@@ -103,13 +147,13 @@ const Invoices = () => {
               • <strong className="font-semibold">Metode Pembayaran:</strong> Kontrak = pembayaran per kontrak, periode tepat 1 bulan; SPR = kas klien, periode boleh lebih dari satu bulan
             </p>
             <p>
-              • <strong className="font-semibold">Status:</strong> Submit = sudah ditagihkan; Kliring = sudah dibayar
+              • <strong className="font-semibold">Status:</strong> Submit = sudah ditagihkan; Kliring = sudah dibayar (diatur lewat aksi Kliring, bukan form ini)
             </p>
             <p>
-              • <strong className="font-semibold">Tanggal Bayar:</strong> tanggal pembayaran diterima; wajib diisi saat status Kliring, kosong saat Submit
+              • <strong className="font-semibold">Kliring:</strong> tanggal bayar, nilai penerimaan, dan potongan (PPh Badan, Denda, dst.); nilai penerimaan + potongan harus sama dengan Nilai Tagihan
             </p>
             <p>
-              • <strong className="font-semibold">Nilai:</strong> nominal tagihan
+              • <strong className="font-semibold">Nilai Tagihan:</strong> nominal yang ditagihkan
             </p>
             <p>
               • <strong className="font-semibold">Manajemen Fee:</strong> nominal fee tetap yang diinput manual, tidak boleh melebihi Nilai; dijumlahkan per proyek sebagai profit margin
@@ -118,7 +162,7 @@ const Invoices = () => {
               • <strong className="font-semibold">Deskripsi:</strong> keterangan tambahan (opsional)
             </p>
             <p>
-              • <strong className="font-semibold">Import Excel:</strong> unduh template, isi, lalu import; proyek dirujuk lewat No SP2K; No Invoice yang sudah ada diperbarui; tidak ada yang tersimpan bila ada kesalahan
+              • <strong className="font-semibold">Import Excel:</strong> unduh template, isi, lalu import; proyek dirujuk lewat No SP2K; No Invoice yang sudah ada diperbarui; Kliring dari Excel memakai Nilai Penerimaan (kosong = penuh) dan Jenis Potongan bila ada selisih; tidak ada yang tersimpan bila ada kesalahan
             </p>
           </div>
         </AboutCard>
@@ -171,6 +215,13 @@ const Invoices = () => {
         onClose={() => finishSubmit(false)}
         editingItem={editingItem ?? undefined}
         onFinish={finishSubmit}
+      />
+
+      <KliringInvoiceDialog
+        isOpen={showKliring}
+        onClose={() => finishKliring(false)}
+        invoice={kliringItem}
+        onFinish={finishKliring}
       />
 
       <ImportExcelDialog

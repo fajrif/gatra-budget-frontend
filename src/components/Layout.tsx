@@ -51,6 +51,7 @@ const navigationItems: NavItem[] = [
   { title: 'Jenis Kontrak', url: '/contract-types', icon: FileText, roles: ['admin'] },
   { title: 'Jenis Biaya', url: '/cost-types', icon: Receipt, roles: ['admin'] },
   { title: 'Jenis Beban Operasional', url: '/operational-cost-types', icon: Building2, roles: ['admin'] },
+  { title: 'Master Potongan', url: '/deduction-types', icon: Receipt, roles: ['admin'] },
 ];
 
 const navigationBudgetGroup: NavGroup = {

@@ -28,7 +28,10 @@ import type {
   Invoice,
   InvoiceResponse,
   InvoiceStatus,
+  PaymentMethod,
   MonthlyReportRow,
+  DeductionType,
+  DeductionTypeResponse,
   OperationalCostType,
   OperationalCostTypeResponse,
   OperationalSummaryRow,
@@ -154,6 +157,16 @@ export const costTypesAPI = {
   delete: (id: UUID) => api.delete(`/cost-types/${id}`),
 };
 
+// Deduction Types API (master potongan; reads open to any authenticated user, writes admin-only)
+export const deductionTypesAPI = {
+  getAll: (params?: ListParams) =>
+    api.get<ListEnvelope<'deduction_types', DeductionType>>('/deduction-types', { params }),
+  getById: (id: UUID) => api.get<DeductionTypeResponse>(`/deduction-types/${id}`),
+  create: (data: Partial<DeductionType>) => api.post<DeductionType>('/deduction-types', data),
+  update: (id: UUID, data: Partial<DeductionType>) => api.put<DeductionType>(`/deduction-types/${id}`, data),
+  delete: (id: UUID) => api.delete(`/deduction-types/${id}`),
+};
+
 // Operational Cost Types API (reads open to any authenticated user, writes admin-only)
 export const operationalCostTypesAPI = {
   getAll: (params?: ListParams) =>
@@ -228,11 +241,18 @@ export interface InvoicePayload {
   project_id: UUID;
   nama_invoice: string;
   tgl_tagihan: string;
-  tgl_bayar?: string;
-  status: InvoiceStatus;
+  metode_pembayaran: PaymentMethod;
+  periode_tagihan: string[];
   nilai: number;
   description?: string;
   manajemen_fee: number;
+}
+
+/** Body of PUT /invoices/{id}/kliring: the payment date, received amount and deductions. */
+export interface KliringPayload {
+  tgl_bayar: string;
+  nilai_penerimaan: number;
+  potongan: { deduction_type_id: UUID; jumlah: number; keterangan?: string }[];
 }
 
 export const invoicesAPI = {
@@ -252,6 +272,10 @@ export const invoicesAPI = {
   create: (data: InvoicePayload) => api.post<Invoice>('/invoices', data),
   update: (id: UUID, data: InvoicePayload) => api.put<Invoice>(`/invoices/${id}`, data),
   delete: (id: UUID) => api.delete(`/invoices/${id}`),
+  /** Clears (or edits the clearing of) an invoice. Returns the invoice with its deductions. */
+  kliring: (id: UUID, data: KliringPayload) => api.put<Invoice>(`/invoices/${id}/kliring`, data),
+  /** Puts a Kliring invoice back to Submit and removes its deductions. */
+  cancelKliring: (id: UUID) => api.delete<Invoice>(`/invoices/${id}/kliring`),
   import: (rows: ImportRow[]) => api.post<ImportResult>('/invoices/import', { rows }),
 };
 
