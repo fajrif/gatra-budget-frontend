@@ -1,4 +1,11 @@
-import React, { useState, useRef, useEffect, type MouseEvent as ReactMouseEvent } from 'react';
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import { ChevronDown, Search, X } from 'lucide-react';
 
@@ -53,6 +60,41 @@ const Select = ({
   const [searchTerm, setSearchTerm] = useState('');
   const selectRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [dropdownPos, setDropdownPos] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    width: number;
+  } | null>(null);
+
+  // The dropdown is portaled to <body> with fixed coordinates, so a scrolling ancestor
+  // (e.g. a dialog form with overflow-y-auto) can never clip it.
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+
+    const updatePosition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      const openUp = spaceBelow < 260 && spaceAbove > spaceBelow;
+      setDropdownPos({
+        left: rect.left,
+        width: rect.width,
+        ...(openUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+      });
+    };
+
+    updatePosition();
+    window.addEventListener('scroll', updatePosition, true);
+    window.addEventListener('resize', updatePosition);
+    return () => {
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [isOpen]);
 
   // Get selected option label
   const selectedOption = options.find((opt) => opt.value === value);
@@ -67,7 +109,8 @@ const Select = ({
   // Handle click outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (selectRef.current && !selectRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (!selectRef.current?.contains(target) && !dropdownRef.current?.contains(target)) {
         setIsOpen(false);
         setSearchTerm('');
       }
@@ -132,6 +175,7 @@ const Select = ({
     <div ref={selectRef} className={cn('relative w-full', className)} {...props}>
       {/* Trigger Button */}
       <button
+        ref={triggerRef}
         type="button"
         onClick={handleToggle}
         disabled={disabled}
@@ -165,8 +209,18 @@ const Select = ({
       </button>
 
       {/* Dropdown */}
-      {isOpen && (
-        <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95">
+      {isOpen && dropdownPos && createPortal(
+        <div
+          ref={dropdownRef}
+          style={{
+            position: 'fixed',
+            zIndex: 100,
+            left: dropdownPos.left,
+            width: dropdownPos.width,
+            top: dropdownPos.top,
+            bottom: dropdownPos.bottom,
+          }}
+          className="rounded-md border bg-popover text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95">
           {/* Search Input */}
           {searchable && (
             <div className="flex items-center border-b px-3 py-2 bg-background/50">
@@ -216,7 +270,8 @@ const Select = ({
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

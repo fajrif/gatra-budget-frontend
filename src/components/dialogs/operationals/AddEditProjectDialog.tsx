@@ -155,38 +155,6 @@ const AddEditProjectDialog = ({
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <Label>Tanggal Perjanjian</Label>
-              <Input type="date" {...register('tanggal_perjanjian')} className="mt-1" />
-              {errors.tanggal_perjanjian && (
-                <p className="text-red-500 text-xs mt-1">{errors.tanggal_perjanjian.message}</p>
-              )}
-            </div>
-            <div>
-              <Label>Tanggal Mulai</Label>
-              <Input type="date" {...register('tanggal_mulai')} className="mt-1" />
-              {errors.tanggal_mulai && (
-                <p className="text-red-500 text-xs mt-1">{errors.tanggal_mulai.message}</p>
-              )}
-            </div>
-            <div>
-              <Label>Tanggal Selesai</Label>
-              <Input type="date" {...register('tanggal_selesai')} className="mt-1" />
-              {errors.tanggal_selesai && (
-                <p className="text-red-500 text-xs mt-1">{errors.tanggal_selesai.message}</p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <Label>Nilai Pekerjaan</Label>
-            <CurrencyInput control={control} name="nilai_pekerjaan" placeholder="Rp 0" className="mt-1" />
-            {errors.nilai_pekerjaan && (
-              <p className="text-red-500 text-xs mt-1">{errors.nilai_pekerjaan.message}</p>
-            )}
-          </div>
-
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>
@@ -246,6 +214,38 @@ const AddEditProjectDialog = ({
                 />
               )}
             />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <Label>Tanggal Perjanjian</Label>
+              <Input type="date" {...register('tanggal_perjanjian')} className="mt-1" />
+              {errors.tanggal_perjanjian && (
+                <p className="text-red-500 text-xs mt-1">{errors.tanggal_perjanjian.message}</p>
+              )}
+            </div>
+            <div>
+              <Label>Tanggal Mulai</Label>
+              <Input type="date" {...register('tanggal_mulai')} className="mt-1" />
+              {errors.tanggal_mulai && (
+                <p className="text-red-500 text-xs mt-1">{errors.tanggal_mulai.message}</p>
+              )}
+            </div>
+            <div>
+              <Label>Tanggal Selesai</Label>
+              <Input type="date" {...register('tanggal_selesai')} className="mt-1" />
+              {errors.tanggal_selesai && (
+                <p className="text-red-500 text-xs mt-1">{errors.tanggal_selesai.message}</p>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <Label>Nilai Pekerjaan</Label>
+            <CurrencyInput control={control} name="nilai_pekerjaan" placeholder="Rp 0" className="mt-1" />
+            {errors.nilai_pekerjaan && (
+              <p className="text-red-500 text-xs mt-1">{errors.nilai_pekerjaan.message}</p>
+            )}
           </div>
 
           <DialogFooter>
