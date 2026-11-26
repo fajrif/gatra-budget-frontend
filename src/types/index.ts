@@ -26,6 +26,7 @@ export type {
   Invoice,
   InvoiceDeduction,
   InvoiceStatus,
+  MonthlyReportBasis,
   MonthlyReportRow,
   OperationalCostType,
   OperationalSummaryRow,

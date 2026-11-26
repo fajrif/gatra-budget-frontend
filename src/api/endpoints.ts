@@ -29,6 +29,7 @@ import type {
   InvoiceResponse,
   InvoiceStatus,
   PaymentMethod,
+  MonthlyReportBasis,
   MonthlyReportRow,
   DeductionType,
   DeductionTypeResponse,
@@ -307,7 +308,7 @@ export const reportsAPI = {
     }),
   getProjectSummary: (projectId: UUID) =>
     api.get<{ project_summary: ProjectSummary }>(`/reports/projects/${projectId}/summary`),
-  getMonthly: (params?: { year?: number; project_id?: UUID }) =>
+  getMonthly: (params?: { year?: number; project_id?: UUID; basis?: MonthlyReportBasis }) =>
     api.get<{ year: number; rows: MonthlyReportRow[]; totals: MonthlyReportTotals }>(
       '/reports/monthly',
       { params },

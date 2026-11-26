@@ -29,7 +29,8 @@ import { formatRupiah, formatRupiahShort } from '@/utils/formatters';
 import { exportToExcel, type ExportColumn } from '@/utils/exportUtils';
 import ColumnSettingsDialog from '@/components/dialogs/operationals/ColumnSettingsDialog';
 import ExportFilenameDialog from '@/components/dialogs/operationals/ExportFilenameDialog';
-import type { MonthlyReportTotals } from '@/types';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import type { MonthlyReportBasis, MonthlyReportTotals } from '@/types';
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -37,6 +38,12 @@ const MONTH_NAMES = [
 ];
 
 type ChartMode = 'separate' | 'combined';
+
+/** Tabs of the Rincian per Bulan table: cash flow, or the month each invoice is for. */
+const BASIS_TABS: { value: MonthlyReportBasis; label: string; sheet: string; file: string }[] = [
+  { value: 'kas', label: 'Arus Kas', sheet: 'Arus Kas', file: '' },
+  { value: 'periode', label: 'Periode Tagihan', sheet: 'Periode Tagihan', file: '-Periode-Tagihan' },
+];
 
 type ValueKey = keyof MonthlyReportTotals;
 
@@ -89,6 +96,7 @@ const YearlyReport = () => {
   const [visibleColumns, setVisibleColumns] = useState<ValueKey[]>(loadVisibleColumns);
   const [showColumnSettings, setShowColumnSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [basis, setBasis] = useState<MonthlyReportBasis>('kas');
 
   useEffect(() => {
     localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(visibleColumns));
@@ -106,11 +114,24 @@ const YearlyReport = () => {
     select: (res) => res.data?.projects ?? [],
   });
 
-  const { data: monthly, isLoading: monthlyLoading } = useQuery({
-    queryKey: ['reports', 'monthly', { year, project_id: projectId || undefined }],
-    queryFn: () => reportsAPI.getMonthly({ year, project_id: projectId || undefined }),
+  // The chart and the table both show the active tab. The kas query is shared with the
+  // table's Arus Kas tab, so switching back to it costs no request.
+  const { data: kasMonthly, isLoading: kasLoading } = useQuery({
+    queryKey: ['reports', 'monthly', { year, project_id: projectId || undefined, basis: 'kas' }],
+    queryFn: () => reportsAPI.getMonthly({ year, project_id: projectId || undefined, basis: 'kas' }),
     select: (res) => ({ rows: res.data?.rows ?? [], totals: res.data?.totals }),
   });
+
+  const { data: periodeMonthly, isLoading: periodeLoading } = useQuery({
+    queryKey: ['reports', 'monthly', { year, project_id: projectId || undefined, basis: 'periode' }],
+    queryFn: () => reportsAPI.getMonthly({ year, project_id: projectId || undefined, basis: 'periode' }),
+    select: (res) => ({ rows: res.data?.rows ?? [], totals: res.data?.totals }),
+    enabled: basis === 'periode',
+  });
+
+  const monthly = basis === 'kas' ? kasMonthly : periodeMonthly;
+  const activeTab = BASIS_TABS.find((t) => t.value === basis) ?? BASIS_TABS[0];
+  const monthlyLoading = basis === 'kas' ? kasLoading : periodeLoading;
 
   const { data: operationalSummary } = useQuery({
     queryKey: ['reports', 'operational-summary', { year }],
@@ -140,7 +161,7 @@ const YearlyReport = () => {
         numFmt: RUPIAH_FORMAT,
       })),
     ];
-    await exportToExcel(lines, columns, filename, `Laporan ${year}`, { boldLastRow: true });
+    await exportToExcel(lines, columns, filename, `${activeTab.sheet} ${year}`, { boldLastRow: true });
   };
 
   return (
@@ -164,9 +185,10 @@ const YearlyReport = () => {
                 <p className="text-sm text-slate-700">
                   Laporan ini hanya terlihat oleh administrator. Pengeluaran Proyek dihitung dari Transaksi
                   per bulan transaksi; Beban Operasional dari pengeluaran di luar proyek. Filter Proyek
-                  hanya menampilkan Pengeluaran Proyek, sehingga Beban Operasional tidak ikut dihitung. Tagihan dihitung dari Invoice per bulan tagihan. Penerimaan dan
-                  manajemen fee dihitung dari Invoice berstatus Kliring per bulan bayar. Server
-                  menghitung semua angka.
+                  hanya menampilkan Pengeluaran Proyek, sehingga Beban Operasional tidak ikut dihitung.
+                  Tab Arus Kas menghitung Tagihan per bulan tagihan dan Penerimaan per bulan bayar. Tab
+                  Periode Tagihan menempatkan Tagihan dan Penerimaan pada bulan periode tagihan invoice.
+                  Server menghitung semua angka.
                 </p>
               </div>
             </div>
@@ -203,7 +225,10 @@ const YearlyReport = () => {
         <Card className="border-none shadow-lg">
           <CardHeader className="border-b border-slate-100">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-900">Pengeluaran vs Penerimaan {year}</h2>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Pengeluaran vs Penerimaan {year}
+                <span className="ml-2 font-normal text-slate-500">({activeTab.label})</span>
+              </h2>
               <div className="inline-flex rounded-md border border-slate-200 p-0.5">
                 {(
                   [
@@ -269,8 +294,19 @@ const YearlyReport = () => {
 
         <Card className="border-none shadow-lg">
           <CardHeader className="border-b border-slate-100">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-900">Rincian per Bulan</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-sm font-semibold text-slate-900">Rincian per Bulan</h2>
+                <Tabs value={basis} onValueChange={(v) => setBasis(v as MonthlyReportBasis)}>
+                  <TabsList>
+                    {BASIS_TABS.map((t) => (
+                      <TabsTrigger key={t.value} value={t.value}>
+                        {t.label}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              </div>
               <div className="flex items-center gap-1">
                 <Button
                   type="button"
@@ -297,6 +333,12 @@ const YearlyReport = () => {
             </div>
           </CardHeader>
           <CardContent className="pt-6">
+            {basis === 'periode' && (
+              <p className="mb-4 text-xs text-slate-500">
+                Tagihan dan penerimaan dikelompokkan per bulan periode tagihan, bukan per tanggal bayar.
+                Invoice SPR dihitung penuh di setiap bulan periodenya, sehingga Total dapat melebihi jumlah invoice.
+              </p>
+            )}
             {monthlyLoading ? (
               <div className="text-center py-8">Memuat...</div>
             ) : (
@@ -403,7 +445,7 @@ const YearlyReport = () => {
       <ExportFilenameDialog
         isOpen={showExport}
         onClose={() => setShowExport(false)}
-        defaultFilename={`Laporan-Tahunan-${year}`}
+        defaultFilename={`Laporan-Tahunan-${year}${activeTab.file}`}
         onExport={exportDetail}
       />
     </div>

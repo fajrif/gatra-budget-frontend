@@ -221,6 +221,12 @@ export interface ProjectSummary {
   profit_margin: number;
 }
 
+/**
+ * Which month an invoice is counted in. kas: tgl_tagihan (billed) and tgl_bayar (received).
+ * periode: every month of periode_tagihan, so an SPR invoice counts in each month it bills.
+ */
+export type MonthlyReportBasis = 'kas' | 'periode';
+
 /** Mirrors `handlers.MonthlyReportRow`: one calendar month, month = "YYYY-MM". */
 export interface MonthlyReportRow {
   month: string;
