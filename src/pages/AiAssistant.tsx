@@ -15,8 +15,9 @@ import { AI_CONVERSATIONS_KEY, aiMessagesKey, useAiChat, type SendInput } from '
 import { useAuth } from '@/hooks/useAuth';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useConversationTabs } from '@/hooks/useConversationTabs';
-import type { AiConversation, UUID } from '@/types';
+import type { AiConversation, AiEffort, UUID } from '@/types';
 import { getErrorMessage } from '@/utils/getErrorMessage';
+import { readAiEffort, saveAiEffort } from '@/utils/aiAssistant';
 
 const DRAFT_KEY = 'new';
 
@@ -44,6 +45,12 @@ const AiAssistant = () => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [deleting, setDeleting] = useState(false);
+  const [effort, setEffort] = useState<AiEffort>(readAiEffort)
+
+  const changeEffort = (next: AiEffort) => {
+    setEffort(next);
+    saveAiEffort(next);
+  }
 
   const conversationsQuery = useQuery({
     queryKey: AI_CONVERSATIONS_KEY,
@@ -98,7 +105,7 @@ const AiAssistant = () => {
 
   const handleSend = async (input: SendInput): Promise<boolean> => {
     try {
-      await chat.send(activeId, input);
+      await chat.send(activeId, input, effort);
       setDrafts((current) => ({ ...current, [draftKey]: '' }));
       return true;
     } catch (error) {
@@ -164,6 +171,8 @@ const AiAssistant = () => {
           streaming={streaming}
           disabled={activeId !== null && !messagesQuery.data}
           isAdmin={isAdmin}
+          effort={effort}
+          onEffortChange={changeEffort}
         />
       </div>
     </div>
@@ -237,7 +246,7 @@ const AiAssistant = () => {
               key={activeId}
               messages={messagesQuery.data.messages}
               streaming={streaming}
-              onRetry={() => chat.retry(activeId)}
+              onRetry={() => chat.retry(activeId, effort)}
               actions={actions}
             />
           ) : (
