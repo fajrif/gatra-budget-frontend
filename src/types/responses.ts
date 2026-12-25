@@ -10,6 +10,7 @@ import type {
   ContractType,
   CostOperation,
   CostType,
+  DeductionType,
   ForecastSheet,
   Invoice,
   OperationalCostType,
@@ -32,6 +33,7 @@ export type ProjectGroupResponse = { project_group: ProjectGroup };
 export type InvoiceResponse = { invoice: Invoice };
 export type TransactionResponse = { transaction: Transaction };
 export type OperationalCostTypeResponse = { operational_cost_type: OperationalCostType };
+export type DeductionTypeResponse = { deduction_type: DeductionType };
 export type CostOperationResponse = { cost_operation: CostOperation };
 
 export type ForecastSheetResponse = { forecast_sheet: ForecastSheet };

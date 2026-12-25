@@ -13,7 +13,8 @@ import { useConfirm } from '@/hooks/useConfirm';
 const ActionMenuCellRenderer = <TData extends { id: string }>(
   params: ICellRendererParams<TData>,
 ) => {
-  const { data, onEdit, onDelete, onView } = params;
+  const { data, onEdit, onDelete, onView, extraActions } = params;
+  const extra = data && extraActions ? extraActions(data) : [];
 
   const [isOpen, setIsOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
@@ -64,6 +65,13 @@ const ActionMenuCellRenderer = <TData extends { id: string }>(
     if (onView && data) onView(data);
   };
 
+  // The page that supplies an extra action confirms it when destructive.
+  const handleExtra = (e: MouseEvent<HTMLButtonElement>, onClick: (row: TData) => void) => {
+    e.stopPropagation();
+    setIsOpen(false);
+    if (data) onClick(data);
+  };
+
   const handleEdit = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     setIsOpen(false);
@@ -96,6 +104,18 @@ const ActionMenuCellRenderer = <TData extends { id: string }>(
             className="fixed z-[9999] bg-white rounded-md shadow-lg border border-slate-200 py-1 min-w-[120px]"
             style={{ top: menuPosition.top, left: menuPosition.left }}
           >
+            {extra.map((item) => (
+              <button
+                key={item.label}
+                onClick={(e) => handleExtra(e, item.onClick)}
+                className={`w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 ${
+                  item.danger ? 'text-red-600' : 'text-slate-700'
+                }`}
+                type="button"
+              >
+                {item.label}
+              </button>
+            ))}
             {onView && (
               <button
                 onClick={handleView}

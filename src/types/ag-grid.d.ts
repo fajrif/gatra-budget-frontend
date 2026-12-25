@@ -18,6 +18,8 @@ declare module 'ag-grid-community' {
     onDelete?: (row: TData) => void;
     /** Row view handler, where the resource supports a detail view. */
     onView?: (row: TData) => void;
+    /** Extra entries for the row's action menu, computed from the row (e.g. Kliring states). */
+    extraActions?: (row: TData) => GridRowAction<TData>[];
     /** Expand/collapse handler for tree-like rows (`ProjectGroupTreeCellRenderer`). */
     onToggle?: (row: TData) => void;
     /** Tooltip copy for `TooltipCellRenderer`; defaults to the cell value. */
@@ -25,6 +27,14 @@ declare module 'ag-grid-community' {
     /** Tailwind class fragments for `BadgeCellRenderer`. */
     badgeClasses?: BadgeClassNames;
   }
+}
+
+/** One extra entry in the row action menu of `ActionMenuCellRenderer`. */
+export interface GridRowAction<TData = unknown> {
+  label: string;
+  onClick: (row: TData) => void;
+  /** Red text, for destructive entries. */
+  danger?: boolean;
 }
 
 /** Optional Tailwind classes for each part of a `BadgeCellRenderer` pill. */

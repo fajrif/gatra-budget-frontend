@@ -1,6 +1,6 @@
 import type { ColDef } from 'ag-grid-community';
 import { ActionMenuCellRenderer, BadgeCellRenderer, CurrencyCellRenderer } from '@/components/ag-grid/cellRenderers';
-import { formatDate } from '@/utils/formatters';
+import { formatDate, formatRupiah } from '@/utils/formatters';
 import { formatPeriods } from '@/utils/billingPeriods';
 import type { GridActionHandlers } from '@/config/gridTypes';
 import type { Invoice } from '@/types';
@@ -17,10 +17,19 @@ export const paymentMethodBadgeClasses: Record<string, { bg: string; text: strin
   SPR: { bg: 'bg-purple-100', text: 'text-purple-800', border: 'border-purple-200' },
 };
 
+/** Nilai Tagihan minus Nilai Penerimaan for a cleared invoice; null while Submit. */
+const potonganOf = (row: Invoice | undefined) =>
+  row && row.status === 'Kliring' ? Number(row.nilai) - Number(row.nilai_penerimaan ?? row.nilai) : null;
+
 export const createInvoicesColumnDefs = ({
   onEdit,
   onDelete,
-}: GridActionHandlers<Invoice>): ColDef<Invoice>[] => [
+  onKliring,
+  onCancelKliring,
+}: GridActionHandlers<Invoice> & {
+  onKliring: (row: Invoice) => void;
+  onCancelKliring: (row: Invoice) => void;
+}): ColDef<Invoice>[] => [
   {
     field: 'no_invoice',
     headerName: 'No. Invoice',
@@ -63,8 +72,18 @@ export const createInvoicesColumnDefs = ({
   },
   {
     field: 'nilai',
-    headerName: 'Nilai',
+    headerName: 'Nilai Tagihan',
     cellRenderer: CurrencyCellRenderer,
+  },
+  {
+    field: 'nilai_penerimaan',
+    headerName: 'Nilai Penerimaan',
+    valueFormatter: (p) => (p.value == null ? '-' : formatRupiah(p.value)),
+  },
+  {
+    headerName: 'Potongan',
+    valueGetter: (p) => potonganOf(p.data),
+    valueFormatter: (p) => (p.value == null ? '-' : formatRupiah(p.value)),
   },
   {
     field: 'manajemen_fee',
@@ -88,6 +107,17 @@ export const createInvoicesColumnDefs = ({
     filter: false,
     floatingFilter: false,
     cellRenderer: ActionMenuCellRenderer,
-    cellRendererParams: { onEdit, onDelete },
+    cellRendererParams: {
+      onEdit,
+      onDelete,
+      // Clearing actions depend on the invoice's status: Kliring, or Ubah/Batalkan once cleared.
+      extraActions: (row: Invoice) =>
+        row.status === 'Kliring'
+          ? [
+              { label: 'Ubah Kliring', onClick: onKliring },
+              { label: 'Batalkan Kliring', onClick: onCancelKliring, danger: true },
+            ]
+          : [{ label: 'Kliring', onClick: onKliring }],
+    },
   },
 ];

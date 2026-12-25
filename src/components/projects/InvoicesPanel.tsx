@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useToast } from '@/components/ui/use-toast';
 import AddEditInvoiceDialog from '@/components/dialogs/operationals/AddEditInvoiceDialog';
+import KliringInvoiceDialog from '@/components/dialogs/operationals/KliringInvoiceDialog';
 import { getErrorMessage } from '@/utils/getErrorMessage';
 import { formatRupiah, formatDate } from '@/utils/formatters';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
@@ -27,6 +28,8 @@ const InvoicesPanel = ({ projectId }: InvoicesPanelProps) => {
   const confirm = useConfirm();
   const [showDialog, setShowDialog] = useState(false);
   const [editingItem, setEditingItem] = useState<Invoice | null>(null);
+  const [kliringItem, setKliringItem] = useState<Invoice | null>(null);
+  const [showKliring, setShowKliring] = useState(false);
 
   const queryKey = ['invoices', { project_id: projectId }];
 
@@ -56,10 +59,46 @@ const InvoicesPanel = ({ projectId }: InvoicesPanelProps) => {
     if (ok) deleteMutation.mutate(inv.id);
   };
 
+  const cancelKliringMutation = useMutation({
+    mutationFn: (id: string) => invoicesAPI.cancelKliring(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey });
+      queryClient.invalidateQueries({ queryKey: ['reports'] });
+      queryClient.invalidateQueries({ queryKey: ['project-financial-summary', projectId] });
+      toast({ title: 'Success', description: 'Kliring invoice dibatalkan.', variant: 'success' });
+    },
+    onError: (err) => {
+      toast({
+        title: 'Error',
+        description: getErrorMessage(err, 'Gagal membatalkan kliring.'),
+        variant: 'destructive',
+      });
+    },
+  });
+
+  const handleCancelKliring = async (inv: Invoice) => {
+    const ok = await confirm({
+      message: `Batalkan kliring invoice ${inv.no_invoice}? Nilai penerimaan dan potongan akan dihapus dan invoice kembali Submit.`,
+      variant: 'danger',
+    });
+    if (ok) cancelKliringMutation.mutate(inv.id);
+  };
+
   const finishSubmit = (shouldRefresh: boolean) => {
     if (shouldRefresh) queryClient.invalidateQueries({ queryKey });
     setShowDialog(false);
     setEditingItem(null);
+  };
+
+  const finishKliring = (shouldRefresh: boolean) => {
+    if (shouldRefresh) queryClient.invalidateQueries({ queryKey });
+    setShowKliring(false);
+    setKliringItem(null);
+  };
+
+  const openKliring = (inv: Invoice) => {
+    setKliringItem(inv);
+    setShowKliring(true);
   };
 
   if (isLoading) {
@@ -110,8 +149,30 @@ const InvoicesPanel = ({ projectId }: InvoicesPanelProps) => {
               <div className="flex items-center gap-3 flex-shrink-0">
                 <div className="text-right">
                   <p className="font-medium text-slate-900">{formatRupiah(inv.nilai)}</p>
+                  {inv.status === 'Kliring' && inv.nilai_penerimaan != null && (
+                    <p className="text-xs text-green-700">Diterima {formatRupiah(inv.nilai_penerimaan)}</p>
+                  )}
                   <p className="text-xs text-slate-500">Fee {formatRupiah(inv.manajemen_fee)}</p>
                 </div>
+                {inv.status === 'Kliring' ? (
+                  <div className="flex flex-col gap-1">
+                    <Button variant="outline" size="sm" onClick={() => openKliring(inv)}>
+                      Ubah Kliring
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-red-600 hover:text-red-700"
+                      onClick={() => handleCancelKliring(inv)}
+                    >
+                      Batalkan
+                    </Button>
+                  </div>
+                ) : (
+                  <Button variant="outline" size="sm" className="text-green-700" onClick={() => openKliring(inv)}>
+                    Kliring
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -142,6 +203,13 @@ const InvoicesPanel = ({ projectId }: InvoicesPanelProps) => {
         projectId={projectId}
         editingItem={editingItem ?? undefined}
         onFinish={finishSubmit}
+      />
+
+      <KliringInvoiceDialog
+        isOpen={showKliring}
+        onClose={() => finishKliring(false)}
+        invoice={kliringItem}
+        onFinish={finishKliring}
       />
     </div>
   );

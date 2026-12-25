@@ -49,6 +49,23 @@ const InvoiceDetailDialog = ({ isOpen, onClose, invoice, groupName }: InvoiceDet
           <Row label="Tgl Tagihan">{formatDate(invoice.tgl_tagihan)}</Row>
           <Row label="Tgl Bayar">{invoice.tgl_bayar ? formatDate(invoice.tgl_bayar) : '-'}</Row>
           <Row label="Nilai Tagihan">{formatRupiah(invoice.nilai)}</Row>
+          <Row label="Nilai Penerimaan">
+            {invoice.nilai_penerimaan != null ? formatRupiah(invoice.nilai_penerimaan) : '-'}
+          </Row>
+          <Row label="Potongan">
+            {invoice.deductions && invoice.deductions.length > 0 ? (
+              <ul className="space-y-0.5">
+                {invoice.deductions.map((d) => (
+                  <li key={d.id}>
+                    {d.deduction_type?.nama ?? 'Potongan'}: {formatRupiah(d.jumlah)}
+                    {d.keterangan ? <span className="text-slate-500"> ({d.keterangan})</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              '-'
+            )}
+          </Row>
           <Row label="Status Tagihan">
             <Badge label={invoice.status} classes={invoiceStatusBadgeClasses[invoice.status]} />
           </Row>

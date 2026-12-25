@@ -37,11 +37,6 @@ export interface AddEditInvoiceDialogProps {
   onFinish: (shouldRefresh: boolean) => void;
 }
 
-const statusOptions = [
-  { value: 'Submit', label: 'Submit' },
-  { value: 'Kliring', label: 'Kliring (sudah dibayar)' },
-];
-
 const paymentMethodOptions: { value: PaymentMethod; label: string }[] = [
   { value: 'Kontrak', label: 'Kontrak (pembayaran per kontrak)' },
   { value: 'SPR', label: 'SPR (kas klien)' },
@@ -52,8 +47,6 @@ const toFormValues = (projectId: UUID | undefined, item?: Invoice): InvoiceFormV
   project_id: item?.project_id ?? projectId ?? '',
   nama_invoice: item?.nama_invoice ?? '',
   tgl_tagihan: item?.tgl_tagihan ?? '',
-  tgl_bayar: item?.tgl_bayar ?? '',
-  status: item?.status ?? 'Submit',
   metode_pembayaran: item?.metode_pembayaran ?? 'Kontrak',
   periode_tagihan: item?.periode_tagihan ?? [],
   nilai: item?.nilai ?? 0,
@@ -95,7 +88,6 @@ const AddEditInvoiceDialog = ({
     reset(toFormValues(projectId, editingItem));
   }, [editingItem, projectId, reset]);
 
-  const status = useWatch({ control, name: 'status' });
   const metode = useWatch({ control, name: 'metode_pembayaran' });
   const selectedProjectId = useWatch({ control, name: 'project_id' });
   const periode = useWatch({ control, name: 'periode_tagihan' });
@@ -119,16 +111,12 @@ const AddEditInvoiceDialog = ({
     setValue('periode_tagihan', next, { shouldValidate: true });
   };
 
-  // tgl_bayar only exists for a paid invoice; the server rejects it on Submit.
-  useEffect(() => {
-    if (status === 'Submit') setValue('tgl_bayar', '');
-  }, [status, setValue]);
-
   const saveMutation = useMutation({
     mutationFn: (data: InvoiceFormValues) => {
+      // Status and payment date are not part of this form: a new invoice is billed
+      // as Submit, and clearing happens from the Kliring dialog.
       const payload = {
         ...data,
-        tgl_bayar: data.status === 'Kliring' ? data.tgl_bayar || undefined : undefined,
         description: data.description || undefined,
       };
       return editingItem?.id
@@ -207,22 +195,14 @@ const AddEditInvoiceDialog = ({
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <Label>Status</Label>
-              <Controller
-                name="status"
-                control={control}
-                render={({ field }) => (
-                  <Select
-                    options={statusOptions}
-                    value={field.value}
-                    onChange={field.onChange}
-                    className="mt-1"
-                  />
-                )}
-              />
-            </div>
+          {editingItem?.status === 'Kliring' && (
+            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+              Invoice ini sudah Kliring. Nilai tagihan tidak bisa diubah sebelum kliringnya dibatalkan
+              dari menu aksi di daftar invoice.
+            </p>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>Tanggal Tagihan</Label>
               <Input type="date" {...register('tgl_tagihan')} className="mt-1" />
@@ -230,21 +210,6 @@ const AddEditInvoiceDialog = ({
                 <p className="text-red-500 text-xs mt-1">{errors.tgl_tagihan.message}</p>
               )}
             </div>
-            <div>
-              <Label>Tanggal Bayar</Label>
-              <Input
-                type="date"
-                {...register('tgl_bayar')}
-                disabled={status !== 'Kliring'}
-                className="mt-1"
-              />
-              {errors.tgl_bayar && (
-                <p className="text-red-500 text-xs mt-1">{errors.tgl_bayar.message}</p>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>Metode Pembayaran</Label>
               <Controller
