@@ -122,6 +122,18 @@ const TEMPLATES: Record<ImportKind, TemplateDefinition> = {
   },
 };
 
+/** A template column as other modules need it (the AI Assistant writes files in this layout). */
+export interface ImportTemplateColumn {
+  key: string;
+  label: string;
+  width: number;
+  type: ColumnKind;
+}
+
+/** The columns of an import template's Data sheet, in order: row 1 holds these keys. */
+export const importTemplateColumns = (kind: ImportKind): ImportTemplateColumn[] =>
+  TEMPLATES[kind].columns.map(({ key, label, width, type }) => ({ key, label, width, type }));
+
 interface ReferenceList {
   heading: string;
   values: string[];

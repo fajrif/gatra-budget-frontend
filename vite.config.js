@@ -18,7 +18,12 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,
-      }
+      },
+      // AI Assistant service (gatra-budget-ai); only used when VITE_AI_MOCK is not true.
+      '/ai': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
     }
   }
 })

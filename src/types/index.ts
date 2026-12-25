@@ -9,6 +9,35 @@ export type {
 
 export type { ImportErrorBody, ImportKind, ImportResult, ImportRow, ImportRowError } from './import';
 
+export type {
+  AiAppliedFix,
+  AiAssistantMessage,
+  AiAssistantStatus,
+  AiCellValue,
+  AiChatRequest,
+  AiColumnType,
+  AiConversation,
+  AiConversationHit,
+  AiConversationListResponse,
+  AiFileRef,
+  AiImportFix,
+  AiImportIssue,
+  AiImportJob,
+  AiImportJobStatus,
+  AiMappingField,
+  AiMessage,
+  AiMessagesResponse,
+  AiPart,
+  AiRowPatch,
+  AiStreamEvent,
+  AiStreamEventName,
+  AiTable,
+  AiTableColumn,
+  AiTableRow,
+  AiToolStatus,
+  AiUserMessage,
+} from './ai';
+
 export type { Address, Area, City, Country, Province } from './location';
 
 export type {

@@ -20,6 +20,7 @@ import {
   CreditCard,
   Layers,
   ClipboardList,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -34,7 +35,12 @@ interface NavItem {
   url: string;
   icon: LucideIcon;
   roles: UserRole[];
+  /** Small pill after the title, e.g. "Baru" for a new feature. */
+  badge?: string;
 }
+
+/** Links shown at the top of the sidebar, before the Laporan group. */
+const TOP_LEVEL_URLS = ['/dashboard', '/assistant'];
 
 interface NavGroup {
   title: string;
@@ -46,6 +52,7 @@ interface NavGroup {
 
 const navigationItems: NavItem[] = [
   { title: 'Dashboard', url: '/dashboard', icon: LayoutDashboard, roles: ['admin', 'user'] },
+  { title: 'AI Assistant', url: '/assistant', icon: Sparkles, roles: ['admin', 'user'], badge: 'Baru' },
   { title: 'Users', url: '/users', icon: UserCog, roles: ['admin'] },
   { title: 'Klien', url: '/clients', icon: Building2, roles: ['admin'] },
   { title: 'Jenis Kontrak', url: '/contract-types', icon: FileText, roles: ['admin'] },
@@ -133,7 +140,7 @@ export default function Layout({ children }: LayoutProps) {
       <aside
         className={`
         fixed inset-y-0 left-0 z-50 bg-white border-r border-slate-200 transform transition-all duration-200 ease-in-out flex flex-col
-        lg:translate-x-0 lg:static lg:inset-0
+        lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
         ${sidebarCollapsed ? 'lg:w-16' : 'lg:w-64'}
         w-64
@@ -163,9 +170,9 @@ export default function Layout({ children }: LayoutProps) {
 
           {/* Navigation */}
           <nav className="flex-1 p-3 overflow-y-auto">
-            {/* Dashboard Link */}
+            {/* Dashboard and AI Assistant links */}
             {filteredNavItems
-              .filter((item) => item.url === '/dashboard')
+              .filter((item) => TOP_LEVEL_URLS.includes(item.url))
               .map((item) => {
                 const isActive = isPathActive(location.pathname, item.url);
                 const linkContent = (
@@ -175,15 +182,21 @@ export default function Layout({ children }: LayoutProps) {
                     onClick={() => setSidebarOpen(false)}
                     className={`
                     flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0' : 'gap-3 px-3'} py-2.5 text-sm rounded-lg transition-all duration-200
-                    ${
-                      isActive
+                    ${isActive
                         ? 'bg-blue-50 text-blue-900 font-medium shadow-sm'
                         : 'hover:bg-blue-50 hover:text-blue-700'
-                    }
+                      }
                   `}
                   >
                     <item.icon className="w-5 h-5" />
                     <span className={`${sidebarCollapsed ? 'lg:hidden' : ''}`}>{item.title}</span>
+                    {item.badge && (
+                      <span
+                        className={`ml-auto rounded-full bg-blue-900 px-2 py-0.5 text-[10px] font-semibold text-white ${sidebarCollapsed ? 'lg:hidden' : ''}`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
                   </Link>
                 );
                 return sidebarCollapsed ? (
@@ -206,12 +219,11 @@ export default function Layout({ children }: LayoutProps) {
                           className={`
                             flex items-center lg:justify-center lg:px-0 py-2.5 text-sm rounded-lg
                             transition-all duration-200 hover:bg-slate-100
-                            ${
-                              filteredReportChildren.some(
-                                (item) => isPathActive(location.pathname, item.url),
-                              )
-                                ? 'text-blue-900 font-medium'
-                                : 'text-slate-700'
+                            ${filteredReportChildren.some(
+                            (item) => isPathActive(location.pathname, item.url),
+                          )
+                              ? 'text-blue-900 font-medium'
+                              : 'text-slate-700'
                             }
                           `}
                         >
@@ -229,10 +241,9 @@ export default function Layout({ children }: LayoutProps) {
                             onClick={() => setSidebarOpen(false)}
                             className={`
                               flex items-center gap-3 px-3 py-2 text-sm transition-all duration-200
-                              ${
-                                isActive
-                                  ? 'bg-blue-50 text-blue-900 font-medium'
-                                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                              ${isActive
+                                ? 'bg-blue-50 text-blue-900 font-medium'
+                                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                               }
                             `}
                           >
@@ -247,10 +258,9 @@ export default function Layout({ children }: LayoutProps) {
                       className={`
                         flex w-full items-center gap-3 px-3 py-2.5 text-sm rounded-lg
                         transition-all duration-200 hover:bg-slate-100
-                        ${
-                          filteredReportChildren.some((item) => isPathActive(location.pathname, item.url))
-                            ? 'text-blue-900 font-medium'
-                            : 'text-slate-700'
+                        ${filteredReportChildren.some((item) => isPathActive(location.pathname, item.url))
+                          ? 'text-blue-900 font-medium'
+                          : 'text-slate-700'
                         }
                       `}
                     >
@@ -274,10 +284,9 @@ export default function Layout({ children }: LayoutProps) {
                           onClick={() => setSidebarOpen(false)}
                           className={`
                             flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-all duration-200
-                            ${
-                              isActive
-                                ? 'bg-blue-50 text-blue-900 font-medium'
-                                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                            ${isActive
+                              ? 'bg-blue-50 text-blue-900 font-medium'
+                              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                             }
                           `}
                         >
@@ -305,12 +314,11 @@ export default function Layout({ children }: LayoutProps) {
                           className={`
                             flex items-center lg:justify-center lg:px-0 py-2.5 text-sm rounded-lg
                             transition-all duration-200 hover:bg-slate-100
-                            ${
-                              filteredBudgetChildren.some(
-                                (item) => isPathActive(location.pathname, item.url),
-                              )
-                                ? 'text-blue-900 font-medium'
-                                : 'text-slate-700'
+                            ${filteredBudgetChildren.some(
+                            (item) => isPathActive(location.pathname, item.url),
+                          )
+                              ? 'text-blue-900 font-medium'
+                              : 'text-slate-700'
                             }
                           `}
                         >
@@ -328,10 +336,9 @@ export default function Layout({ children }: LayoutProps) {
                             onClick={() => setSidebarOpen(false)}
                             className={`
                               flex items-center gap-3 px-3 py-2 text-sm transition-all duration-200
-                              ${
-                                isActive
-                                  ? 'bg-blue-50 text-blue-900 font-medium'
-                                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                              ${isActive
+                                ? 'bg-blue-50 text-blue-900 font-medium'
+                                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                               }
                             `}
                           >
@@ -346,10 +353,9 @@ export default function Layout({ children }: LayoutProps) {
                       className={`
                         flex w-full items-center gap-3 px-3 py-2.5 text-sm rounded-lg
                         transition-all duration-200 hover:bg-slate-100
-                        ${
-                          filteredBudgetChildren.some((item) => isPathActive(location.pathname, item.url))
-                            ? 'text-blue-900 font-medium'
-                            : 'text-slate-700'
+                        ${filteredBudgetChildren.some((item) => isPathActive(location.pathname, item.url))
+                          ? 'text-blue-900 font-medium'
+                          : 'text-slate-700'
                         }
                       `}
                     >
@@ -373,10 +379,9 @@ export default function Layout({ children }: LayoutProps) {
                           onClick={() => setSidebarOpen(false)}
                           className={`
                             flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-all duration-200
-                            ${
-                              isActive
-                                ? 'bg-blue-50 text-blue-900 font-medium'
-                                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                            ${isActive
+                              ? 'bg-blue-50 text-blue-900 font-medium'
+                              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                             }
                           `}
                         >
@@ -392,10 +397,10 @@ export default function Layout({ children }: LayoutProps) {
 
             <div className="h-px bg-slate-200 my-2"></div>
 
-            {/* Other Navigation Items (excluding Dashboard) */}
+            {/* Other Navigation Items (excluding the top-level links) */}
             <div className="space-y-1">
               {filteredNavItems
-                .filter((item) => item.url !== '/dashboard')
+                .filter((item) => !TOP_LEVEL_URLS.includes(item.url))
                 .map((item) => {
                   const isActive = isPathActive(location.pathname, item.url);
                   const linkContent = (
@@ -405,11 +410,10 @@ export default function Layout({ children }: LayoutProps) {
                       onClick={() => setSidebarOpen(false)}
                       className={`
                       flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0' : 'gap-3 px-3'} py-2.5 text-sm rounded-lg transition-all duration-200
-                      ${
-                        isActive
+                      ${isActive
                           ? 'bg-blue-50 text-blue-900 font-medium shadow-sm'
                           : 'hover:bg-blue-50 hover:text-blue-700'
-                      }
+                        }
                     `}
                     >
                       <item.icon className="w-5 h-5" />

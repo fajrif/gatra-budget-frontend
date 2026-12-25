@@ -8,6 +8,7 @@ import { ConfirmProvider } from '@/context/ConfirmContext';
 import Login from '@/pages/Login';
 import UserProfile from '@/pages/UserProfile';
 import Dashboard from '@/pages/Dashboard';
+import AiAssistant from '@/pages/AiAssistant';
 
 // Address reference pages (admin only)
 import Countries from '@/pages/masters/Countries';
@@ -80,6 +81,17 @@ function App() {
                   <ProtectedRoute>
                     <Layout>
                       <Dashboard />
+                    </Layout>
+                  </ProtectedRoute>
+                }
+              />
+
+              <Route
+                path="/assistant"
+                element={
+                  <ProtectedRoute>
+                    <Layout>
+                      <AiAssistant />
                     </Layout>
                   </ProtectedRoute>
                 }
