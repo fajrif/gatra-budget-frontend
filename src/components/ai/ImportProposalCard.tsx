@@ -165,7 +165,8 @@ export const ImportProposalCard = ({ job, showMapping, superseded, onApplyFix, o
   const committed = job.status === 'committed';
   const committing = job.status === 'committing';
   const failed = job.status === 'failed';
-  const issueRows = new Set(job.issues.map((issue) => issue.row)).size;
+  const issueRows = job.issue_rows;
+  const unlisted = job.issue_count - job.issues.length;
   const created = job.dry_run?.created ?? 0;
   const updated = job.dry_run?.updated ?? 0;
 
@@ -312,6 +313,9 @@ export const ImportProposalCard = ({ job, showMapping, superseded, onApplyFix, o
                 />
               ))}
             </ul>
+            {unlisted > 0 && (
+              <p className="mt-2 text-xs text-amber-900">+ {unlisted} masalah lainnya tidak ditampilkan. Minta saya merincinya.</p>
+            )}
           </div>
         )}
 

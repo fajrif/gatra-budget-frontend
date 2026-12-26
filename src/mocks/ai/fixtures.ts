@@ -295,7 +295,9 @@ const ICON_ISSUES: AiImportJob['issues'] = [
 const KNOWN_SP2K = new Set(Object.keys(PROJECTS));
 
 /** Re-checks rows the way the backend dry run would for this demo file. */
-export const validateRows = (rows: TemplateRow[]): Pick<AiImportJob, 'issues' | 'dry_run' | 'total_amount' | 'preview_rows'> => {
+export const validateRows = (
+  rows: TemplateRow[],
+): Pick<AiImportJob, 'issues' | 'issue_count' | 'issue_rows' | 'dry_run' | 'total_amount' | 'preview_rows'> => {
   const issues = ICON_ISSUES.filter((issue) => {
     const row = rows.find((r) => r.row === issue.row);
     if (!row) return false;
@@ -308,6 +310,8 @@ export const validateRows = (rows: TemplateRow[]): Pick<AiImportJob, 'issues' | 
   const updatedKeys = valid.map((row) => String(row.no_invoice)).filter((key) => EXISTING_INVOICES.has(key));
   return {
     issues,
+    issue_count: issues.length,
+    issue_rows: blocked.size,
     dry_run: { created: valid.length - updatedKeys.length, updated: updatedKeys.length, updated_keys: updatedKeys },
     total_amount: rows.reduce((sum, row) => sum + Number(row.nilai || 0), 0),
     preview_rows: rows.slice(0, PREVIEW_ROWS).map((row) => ({

@@ -111,9 +111,13 @@ export interface AiImportJob {
   total_rows: number;
   mapping: AiMappingField[];
   preview_columns: AiTableColumn[];
-  /** The first rows of the mapped data; `row` is the row number in the template's Data sheet. */
+  /** The first rows of the mapped data; `row` is the row number in the user's source sheet. */
   preview_rows: AiTableRow[];
+  /** The first issues (at most 50); `issue_count` says how many there are in all. */
   issues: AiImportIssue[];
+  issue_count: number;
+  /** Rows with at least one issue, all of them (not only those in `issues`). */
+  issue_rows: number;
   applied_fixes: AiAppliedFix[];
   /** Result of the backend `?dry_run=true` check for the rows without issues. */
   dry_run: { created: number; updated: number; updated_keys: string[] } | null;
