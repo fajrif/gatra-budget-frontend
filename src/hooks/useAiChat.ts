@@ -10,6 +10,7 @@ import type {
   AiMessagesResponse,
   AiRowPatch,
   AiUserMessage,
+  AiEffort,
   UUID,
 } from '@/types';
 import {
@@ -34,10 +35,10 @@ export interface AiChat {
   /** Conversations with an answer being streamed right now. */
   streamingIds: ReadonlySet<UUID>;
   /** Sends a message; with `conversationId === null` it first creates the conversation. Resolves once streaming starts. */
-  send: (conversationId: UUID | null, input: SendInput) => Promise<UUID>;
+  send: (conversationId: UUID | null, input: SendInput, effort: AiEffort) => Promise<UUID>;
   stop: (conversationId: UUID) => void;
   /** Sends the conversation's last user message again. */
-  retry: (conversationId: UUID) => void;
+  retry: (conversationId: UUID, effort: AiEffort) => void;
   deleteConversation: (conversationId: UUID) => Promise<void>;
   applyFix: (conversationId: UUID, jobId: UUID, patches: AiRowPatch[]) => Promise<AiImportJob>;
   commitJob: (conversationId: UUID, job: AiImportJob) => Promise<AiImportJob>;
@@ -87,7 +88,7 @@ export const useAiChat = (onConversationCreated: (conversation: AiConversation) 
   }, []);
 
   const runStream = useCallback(
-    async (conversationId: UUID, input: SendInput) => {
+    async (conversationId: UUID, input: SendInput, effort: AiEffort) => {
       if (controllers.current.has(conversationId)) return;
       const controller = new AbortController();
       controllers.current.set(conversationId, controller);
@@ -116,7 +117,7 @@ export const useAiChat = (onConversationCreated: (conversation: AiConversation) 
       try {
         await aiApi.streamChat(
           conversationId,
-          { message: input.text, file_ids: input.files.map((file) => file.id) },
+          { message: input.text, effort: effort, file_ids: input.files.map((file) => file.id) },
           {
             signal: controller.signal,
             onEvent: (event) => {
@@ -154,7 +155,7 @@ export const useAiChat = (onConversationCreated: (conversation: AiConversation) 
   );
 
   const send = useCallback(
-    async (conversationId: UUID | null, input: SendInput): Promise<UUID> => {
+    async (conversationId: UUID | null, input: SendInput, effort: AiEffort): Promise<UUID> => {
       let id = conversationId;
       if (!id) {
         const conversation = await aiApi.createConversation();
@@ -163,7 +164,7 @@ export const useAiChat = (onConversationCreated: (conversation: AiConversation) 
         onConversationCreated(conversation);
         id = conversation.id;
       }
-      void runStream(id, input);
+      void runStream(id, input, effort);
       return id;
     },
     [onConversationCreated, queryClient, runStream, upsertConversation],
@@ -172,10 +173,10 @@ export const useAiChat = (onConversationCreated: (conversation: AiConversation) 
   const stop = useCallback((conversationId: UUID) => controllers.current.get(conversationId)?.abort(), []);
 
   const retry = useCallback(
-    (conversationId: UUID) => {
+    (conversationId: UUID, effort: AiEffort) => {
       const data = queryClient.getQueryData<AiMessagesResponse>(aiMessagesKey(conversationId));
       const lastUser = data?.messages.filter((m): m is AiUserMessage => m.role === 'user').pop();
-      if (lastUser) void runStream(conversationId, { text: lastUser.text, files: lastUser.files });
+      if (lastUser) void runStream(conversationId, { text: lastUser.text, files: lastUser.files }, effort);
     },
     [queryClient, runStream],
   );

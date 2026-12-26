@@ -1,12 +1,13 @@
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
-import { ArrowUp, Paperclip, Square } from 'lucide-react';
+import { ArrowUp, ChevronDown, Gauge, Paperclip, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { aiApi } from '@/api/ai';
 import type { SendInput } from '@/hooks/useAiChat';
-import { AI_ACCEPT_ATTRIBUTE, validateAiFile } from '@/utils/aiAssistant';
+import { AI_ACCEPT_ATTRIBUTE, AI_EFFORT_OPTIONS, isAiEffort, validateAiFile } from '@/utils/aiAssistant';
 import { getErrorMessage } from '@/utils/getErrorMessage';
 import { cn } from '@/lib/utils';
 import { AttachmentChip, type Attachment } from './FileChip';
+import type { AiEffort } from '@/types';
 
 export interface ComposerHandle {
   focus: () => void;
@@ -23,12 +24,14 @@ interface ComposerProps {
   streaming: boolean;
   disabled?: boolean;
   isAdmin: boolean;
+  effort: AiEffort;
+  onEffortChange: (effort: AiEffort) => void;
 }
 
 const MAX_HEIGHT = 200;
 const FILE_ONLY_MESSAGE = 'Ubah file ini ke template import yang sesuai, lalu cek datanya.';
 
-export const Composer = ({ ref, value, onChange, onSend, onStop, streaming, disabled = false, isAdmin }: ComposerProps) => {
+export const Composer = ({ ref, value, onChange, onSend, onStop, streaming, disabled = false, isAdmin, effort, onEffortChange }: ComposerProps) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
@@ -141,6 +144,26 @@ export const Composer = ({ ref, value, onChange, onSend, onStop, streaming, disa
               if (file) void handleFile(file);
             }}
           />
+          <div className="relative">
+            <Gauge className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+            <select
+              aria-label="Ketelitian jawaban"
+              title="Seberapa dalam AI berpikir sebelum menjawab. Makin teliti, makin lama dan mahal."
+              value={effort}
+              disabled={disabled}
+              onChange={(event) => {
+                if (isAiEffort(event.target.value)) onEffortChange(event.target.value);
+              }}
+              className="h-8 cursor-pointer appearance-none rounded-full border border-input bg-background pl-8 pr-8 text-sm font-medium text-slate-600 transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {AI_EFFORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          </div>
           {streaming ? (
             <button
               type="button"

@@ -15,6 +15,7 @@ export type {
   AiAssistantStatus,
   AiCellValue,
   AiChatRequest,
+  AiEffort,
   AiColumnType,
   AiConversation,
   AiConversationHit,

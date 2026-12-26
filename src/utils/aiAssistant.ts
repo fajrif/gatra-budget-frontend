@@ -1,11 +1,30 @@
 import { format, isSameDay, isSameYear, subDays } from 'date-fns';
 import { id } from 'date-fns/locale';
-import type { AiCellValue, AiColumnType, ImportKind } from '@/types';
+import type { AiCellValue, AiColumnType, ImportKind, AiEffort } from '@/types';
 import { formatDate, formatRupiah, formatRupiahNoSymbol } from '@/utils/formatters';
 
 export const AI_MAX_UPLOAD_MB = 10;
 export const AI_ACCEPTED_EXTENSIONS = ['xlsx', 'xls', 'csv'] as const;
 export const AI_ACCEPT_ATTRIBUTE = '.xlsx,.xls,.csv';
+export const AI_EFFORT_OPTIONS: readonly { value: AiEffort; label: string }[] = [
+  { value: 'low', label: 'Cepat' },
+  { value: 'medium', label: 'Normal' },
+  { value: 'high', label: 'Teliti' },
+  { value: 'xhigh', label: 'Sangat teliti' },
+  { value: 'max', label: 'Maksimal' },
+];
+const AI_EFFORT_KEY = 'ai-effort';
+
+export const isAiEffort = (value: string | null): value is AiEffort =>
+  AI_EFFORT_OPTIONS.some((option) => option.value === value);
+
+/** The effort chosen last in this browser; 'low' (the service default) until one is chosen. */
+export const readAiEffort = (): AiEffort => {
+  const stored = localStorage.getItem(AI_EFFORT_KEY);
+  return isAiEffort(stored) ? stored : 'low';
+};
+
+export const saveAiEffort = (effort: AiEffort) => localStorage.setItem(AI_EFFORT_KEY, effort);
 
 const fileExtension = (filename: string): string => {
   const dot = filename.lastIndexOf('.');

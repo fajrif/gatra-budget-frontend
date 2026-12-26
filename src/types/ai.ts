@@ -42,6 +42,9 @@ export type AiToolStatus = 'running' | 'done' | 'error' | 'forbidden';
 
 export type AiColumnType = 'text' | 'currency' | 'number' | 'percent' | 'date' | 'month';
 
+/** How deeply the model thinks before answering (`output_config.effort`). */
+export type AiEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
 export interface AiTableColumn {
   key: string;
   label: string;
@@ -164,7 +167,10 @@ export interface AiMessagesResponse {
 export interface AiChatRequest {
   message: string;
   file_ids: UUID[];
+  /** Omitted: the service default (`LLM_EFFORT`, low). */
+  effort?: AiEffort;
 }
+
 
 /** Events of the chat SSE stream (`event:` name plus the JSON `data:`). */
 export type AiStreamEvent =
