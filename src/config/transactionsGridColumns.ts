@@ -1,8 +1,8 @@
 import type { ColDef } from 'ag-grid-community';
 import { ActionMenuCellRenderer, CurrencyCellRenderer } from '@/components/ag-grid/cellRenderers';
-import { formatDate } from '@/utils/formatters';
 import type { GridActionHandlers } from '@/config/gridTypes';
 import type { Transaction } from '@/types';
+import { amountColumn, dateColumn } from '@/config/columnFilters';
 
 export { defaultColDef } from '@/config/defaultColDef';
 
@@ -14,7 +14,7 @@ export const createTransactionsColumnDefs = ({
     field: 'tanggal_transaksi',
     headerName: 'Tanggal',
     width: 120,
-    valueFormatter: (p) => formatDate(p.value),
+    ...dateColumn(),
   },
   {
     field: 'project.judul_pekerjaan',
@@ -26,6 +26,7 @@ export const createTransactionsColumnDefs = ({
   },
   {
     field: 'jumlah_realisasi',
+    ...amountColumn(),
     headerName: 'Jumlah Realisasi',
     cellRenderer: CurrencyCellRenderer,
   },

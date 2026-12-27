@@ -1,9 +1,11 @@
 import type { ColDef } from 'ag-grid-community';
 import { ActionMenuCellRenderer, BadgeCellRenderer, CurrencyCellRenderer } from '@/components/ag-grid/cellRenderers';
-import { formatDate, formatRupiah } from '@/utils/formatters';
-import { formatPeriods } from '@/utils/billingPeriods';
+import { formatRupiah } from '@/utils/formatters';
+import { formatPeriod, formatPeriods } from '@/utils/billingPeriods';
 import type { GridActionHandlers } from '@/config/gridTypes';
 import type { Invoice } from '@/types';
+import { shownAs } from '@/config/defaultColDef';
+import { amountColumn, dateColumn } from '@/config/columnFilters';
 
 export { defaultColDef } from '@/config/defaultColDef';
 
@@ -47,7 +49,10 @@ export const createInvoicesColumnDefs = ({
     field: 'periode_tagihan',
     headerName: 'Periode Tagihan',
     width: 170,
-    valueFormatter: (p) => formatPeriods(p.value),
+    // Also searchable month by month: "Mar 2026" finds "Mar, Apr 2026".
+    ...shownAs(formatPeriods, (periods: string[] | null) =>
+      [formatPeriods(periods), ...(periods ?? []).map(formatPeriod)].join(' | ')
+    ),
   },
   {
     field: 'metode_pembayaran',
@@ -62,31 +67,35 @@ export const createInvoicesColumnDefs = ({
     field: 'tgl_tagihan',
     headerName: 'Tgl Tagihan',
     width: 130,
-    valueFormatter: (p) => formatDate(p.value),
+    ...dateColumn(),
   },
   {
     field: 'tgl_bayar',
     headerName: 'Tgl Bayar',
     width: 130,
-    valueFormatter: (p) => (p.value ? formatDate(p.value) : '-'),
+    ...dateColumn(),
   },
   {
     field: 'nilai',
+    ...amountColumn(),
     headerName: 'Nilai Tagihan',
     cellRenderer: CurrencyCellRenderer,
   },
   {
     field: 'nilai_penerimaan',
+    ...amountColumn(),
     headerName: 'Nilai Penerimaan',
     valueFormatter: (p) => (p.value == null ? '-' : formatRupiah(p.value)),
   },
   {
     headerName: 'Potongan',
+    ...amountColumn(),
     valueGetter: (p) => potonganOf(p.data),
     valueFormatter: (p) => (p.value == null ? '-' : formatRupiah(p.value)),
   },
   {
     field: 'manajemen_fee',
+    ...amountColumn(),
     headerName: 'Manajemen Fee',
     cellRenderer: CurrencyCellRenderer,
   },

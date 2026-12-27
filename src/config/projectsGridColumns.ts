@@ -5,9 +5,9 @@ import {
   ContractStatusCellRenderer,
   CurrencyCellRenderer,
 } from '@/components/ag-grid/cellRenderers';
-import { formatDate } from '@/utils/formatters';
 import type { GridActionHandlers } from '@/config/gridTypes';
 import type { Project } from '@/types';
+import { amountColumn, dateColumn } from '@/config/columnFilters';
 
 export { defaultColDef } from '@/config/defaultColDef';
 
@@ -43,16 +43,17 @@ export const createProjectsColumnDefs = ({
     field: 'tanggal_mulai',
     headerName: 'Mulai',
     width: 120,
-    valueFormatter: (p) => formatDate(p.value),
+    ...dateColumn(),
   },
   {
     field: 'tanggal_selesai',
     headerName: 'Selesai',
     width: 120,
-    valueFormatter: (p) => formatDate(p.value),
+    ...dateColumn(),
   },
   {
     field: 'nilai_pekerjaan',
+    ...amountColumn(),
     headerName: 'Nilai Pekerjaan',
     cellRenderer: CurrencyCellRenderer,
   },

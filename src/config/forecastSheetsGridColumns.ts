@@ -2,8 +2,10 @@ import type { ColDef } from 'ag-grid-community';
 import { ActionMenuCellRenderer, CurrencyCellRenderer } from '@/components/ag-grid/cellRenderers';
 import type { GridActionHandlers } from '@/config/gridTypes';
 import { bulanLabel } from '@/utils/forecast';
-import { formatDate, formatRupiah } from '@/utils/formatters';
+import { formatRupiah } from '@/utils/formatters';
 import type { ForecastSheetListItem } from '@/types';
+import { shownAs } from '@/config/defaultColDef';
+import { amountColumn, dateColumn } from '@/config/columnFilters';
 
 export { defaultColDef } from '@/config/defaultColDef';
 
@@ -23,12 +25,13 @@ export const createForecastSheetsColumnDefs = ({
   {
     field: 'bulan',
     headerName: 'Periode',
-    valueFormatter: (p) => bulanLabel(p.value ?? ''),
+    ...shownAs(bulanLabel),
   },
-  { field: 'saldo', headerName: 'Saldo', cellRenderer: CurrencyCellRenderer },
-  { field: 'total_pengeluaran', headerName: 'Total Pengeluaran', cellRenderer: CurrencyCellRenderer },
+  { ...amountColumn(), field: 'saldo', headerName: 'Saldo', cellRenderer: CurrencyCellRenderer },
+  { ...amountColumn(), field: 'total_pengeluaran', headerName: 'Total Pengeluaran', cellRenderer: CurrencyCellRenderer },
   {
     field: 'total_pemasukan',
+    ...amountColumn(),
     headerName: 'Total Pemasukan',
     cellRenderer: CurrencyCellRenderer,
   },
@@ -40,6 +43,7 @@ export const createForecastSheetsColumnDefs = ({
   },
   {
     headerName: 'Selisih (+/−)',
+    ...amountColumn(),
     valueGetter: (p) => selisihOf(p.data),
     valueFormatter: (p) => `${p.value > 0 ? '+' : ''}${formatRupiah(p.value)}`,
     cellClass: (p) => (p.value >= 0 ? 'text-green-700 font-semibold' : 'text-red-600 font-semibold'),
@@ -47,7 +51,7 @@ export const createForecastSheetsColumnDefs = ({
   {
     field: 'updated_at',
     headerName: 'Terakhir Diubah',
-    valueFormatter: (p) => formatDate(p.value),
+    ...dateColumn(),
   },
   {
     headerName: 'Aksi',
