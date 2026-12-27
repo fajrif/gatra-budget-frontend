@@ -18,6 +18,8 @@ import type {
   AiMessage,
   AiRowPatch,
   AiStreamEvent,
+  AiUsage,
+  AiUsageDay,
   AiUserMessage,
 } from '@/types';
 import { IMPORT_KIND_META, validateAiFile } from '@/utils/aiAssistant';
@@ -711,6 +713,41 @@ const writeTemplate = async (mockJob: MockJob, filename: string) => {
   saveAs(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename);
 };
 
+/** A day `daysAgo` before today in WIB, as YYYY-MM-DD. */
+const wibDay = (daysAgo: number): string =>
+  new Date(Date.now() + 7 * 3_600_000 - daysAgo * 86_400_000).toISOString().slice(0, 10);
+
+/** Demo use of the last 30 days: [days ago, responses, input, cache writes, cache reads, output]. */
+const MOCK_USAGE: [number, number, number, number, number, number][] = [
+  [0, 14, 96, 40_210, 118_400, 7_904],
+  [1, 41, 310, 148_920, 402_115, 13_310],
+  [3, 6, 40, 19_830, 21_200, 1_430],
+  [5, 25, 180, 88_400, 230_870, 6_520],
+  [12, 9, 70, 27_100, 40_300, 2_150],
+  [26, 33, 260, 120_400, 380_200, 11_900],
+];
+
+const mockUsage = (): AiUsage => {
+  const days: AiUsageDay[] = MOCK_USAGE.map(([ago, requests, input, writes, reads, output]) => ({
+    day: wibDay(ago),
+    requests,
+    counted_tokens: input + writes + output,
+    input_tokens: input,
+    cache_creation_input_tokens: writes,
+    cache_read_input_tokens: reads,
+    output_tokens: output,
+  }));
+  return {
+    today: wibDay(0),
+    daily_limit: 1_000_000,
+    used_today: days[0].counted_tokens,
+    resets_at: `${wibDay(-1)}T00:00:00+07:00`,
+    days,
+    chat_retention_days: 180,
+    file_ttl_days: 7,
+  };
+};
+
 export const mockAiApi: AiApi = {
   listConversations: async (q) => {
     await sleep(q ? 220 : 160);
@@ -987,5 +1024,10 @@ export const mockAiApi: AiApi = {
       if (offer.mapping_id === id) delete db.offers[conversationId];
     });
     save();
+  },
+
+  getUsage: async () => {
+    await sleep(300);
+    return mockUsage();
   },
 };

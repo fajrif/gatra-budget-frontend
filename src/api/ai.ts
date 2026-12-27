@@ -13,6 +13,7 @@ import type {
   AiMessagesResponse,
   AiRowPatch,
   AiStreamEvent,
+  AiUsage,
   ImportKind,
   UUID,
 } from '@/types';
@@ -47,6 +48,8 @@ export interface AiApi {
   saveImportMapping: (jobId: UUID, name: string) => Promise<AiImportMapping>;
   renameImportMapping: (id: UUID, name: string) => Promise<AiImportMapping>;
   deleteImportMapping: (id: UUID) => Promise<void>;
+  /** The signed-in user's token use of the last 30 days and the daily quota (profile page). */
+  getUsage: () => Promise<AiUsage>;
 }
 
 export interface StreamOptions {
@@ -178,6 +181,7 @@ const httpAiApi: AiApi = {
   deleteImportMapping: async (id) => {
     await aiHttp.delete(`/import-mappings/${id}`);
   },
+  getUsage: async () => (await aiHttp.get<AiUsage>('/me/usage')).data,
 };
 
 export const aiApi: AiApi = AI_USES_MOCK ? mockAiApi : httpAiApi;

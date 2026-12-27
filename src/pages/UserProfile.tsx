@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { authAPI } from '@/api/endpoints';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AboutCard from '@/components/ui/AboutCard';
+import AiUsageCard from '@/components/ai/AiUsageCard';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { User, Mail, Shield, Pencil, UserCircle, Camera } from 'lucide-react';
@@ -61,6 +62,7 @@ const UserProfile = () => {
           <div className="space-y-1 text-sm text-slate-600">
             <p>• Nama lengkap dapat diubah kapan saja</p>
             <p>• Setelah mengubah password, Anda akan otomatis keluar dan perlu login kembali</p>
+            <p>• Pemakaian AI Assistant dan sisa kuota token harian Anda tampil di bagian paling bawah</p>
           </div>
         </AboutCard>
 
@@ -181,6 +183,8 @@ Ubah Profil
             </CardContent>
           </Card>
         )}
+
+        <AiUsageCard />
       </div>
 
       {/* Edit Profile Dialog */}

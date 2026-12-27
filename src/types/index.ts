@@ -30,6 +30,8 @@ export type {
   AiMappingField,
   AiMappingRef,
   AiTemplateRef,
+  AiUsage,
+  AiUsageDay,
   AiMessage,
   AiMessagesResponse,
   AiPart,

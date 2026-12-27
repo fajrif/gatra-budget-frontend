@@ -244,3 +244,35 @@ export type AiStreamEvent =
   | { event: 'error'; message: string; retryable: boolean };
 
 export type AiStreamEventName = AiStreamEvent['event'];
+
+/** One day (WIB) of the signed-in user's AI use. */
+export interface AiUsageDay {
+  /** YYYY-MM-DD. */
+  day: string;
+  /** Model responses; one chat message can take several (one per tool round). */
+  requests: number;
+  /** What the daily quota counts: input + cache writes + output. */
+  counted_tokens: number;
+  input_tokens: number;
+  cache_creation_input_tokens: number;
+  /** Read again from the cache: recorded, not counted. */
+  cache_read_input_tokens: number;
+  output_tokens: number;
+}
+
+/** The signed-in user's AI use and quota (`GET /ai/v1/me/usage`), shown on the profile page. */
+export interface AiUsage {
+  /** YYYY-MM-DD in WIB. */
+  today: string;
+  /** Tokens per day; 0 means no limit. */
+  daily_limit: number;
+  used_today: number;
+  /** The next 00.00 WIB, when the quota starts again. */
+  resets_at: ISODateString;
+  /** The last 30 days with any use, newest first. */
+  days: AiUsageDay[];
+  /** Conversations unused this long are deleted. */
+  chat_retention_days: number;
+  /** Uploaded and converted files can be used and downloaded this long. */
+  file_ttl_days: number;
+}
