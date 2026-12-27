@@ -9,6 +9,10 @@ COPY . .
 
 ARG VITE_API_BASE_URL=/api
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+# The AI Assistant talks to the real service (/ai/v1). Set here so that a .env file with
+# VITE_AI_MOCK=true cannot turn the mock on: Vite never overrides an existing variable.
+ARG VITE_AI_MOCK=false
+ENV VITE_AI_MOCK=$VITE_AI_MOCK
 
 RUN npm run build
 
