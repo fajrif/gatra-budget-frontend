@@ -101,6 +101,38 @@ export interface AiAppliedFix {
 
 export type AiImportJobStatus = 'validated' | 'committing' | 'committed' | 'failed';
 
+/** A saved Template Mapping, as a message or a job refers to it. */
+export interface AiMappingRef {
+  id: UUID;
+  name: string;
+}
+
+/**
+ * A source-file layout saved as a Template Mapping (`/ai/v1/import-mappings`):
+ * how the columns of one recurring Excel format fill an import template. Shared
+ * by every user; only column names and mapping rules are kept, never cell values.
+ */
+export interface AiImportMapping extends AiMappingRef {
+  kind: ImportKind;
+  /** The file, sheet and header row it was saved from. */
+  source_filename: string;
+  sheet: string;
+  header_row: number;
+  /** Column names of the source header row. */
+  headers: string[];
+  fields: AiMappingField[];
+  created_by: string;
+  created_at: ISODateString;
+  use_count: number;
+  last_used_at: ISODateString | null;
+  /** The signed-in user made it or is an admin, so may rename and delete it. */
+  can_manage: boolean;
+}
+
+export interface AiImportMappingListResponse {
+  mappings: AiImportMapping[];
+}
+
 /** An Excel file mapped to an import template, validated, waiting for download or upload. */
 export interface AiImportJob {
   id: UUID;
@@ -132,6 +164,11 @@ export interface AiImportJob {
   } | null;
   /** Backend rejection (422) when the upload failed. */
   errors: ImportRowError[];
+  /**
+   * The Template Mapping the rows were mapped with, or that this mapping was
+   * saved as; `differences` lists the columns of the file that differ from it.
+   */
+  template?: (AiMappingRef & { differences: string[] }) | null;
 }
 
 export type AiPart =
@@ -147,6 +184,8 @@ export interface AiUserMessage {
   created_at: ISODateString;
   text: string;
   files: AiFileRef[];
+  /** Template Mappings mentioned in the text as `@"name"` (absent on older messages). */
+  mappings?: AiMappingRef[];
 }
 
 export type AiAssistantStatus = 'streaming' | 'complete' | 'stopped' | 'error';
@@ -173,6 +212,8 @@ export interface AiChatRequest {
   file_ids: UUID[];
   /** Omitted: the service default (`LLM_EFFORT`, low). */
   effort?: AiEffort;
+  /** Template Mappings mentioned with `@`: the service maps the file with them instead of guessing. */
+  mapping_ids?: UUID[];
 }
 
 

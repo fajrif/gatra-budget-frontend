@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, CircleAlert, Copy, Info, RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
-import type { AiAssistantMessage, AiFileRef, AiImportJob, AiPart, AiRowPatch } from '@/types';
+import type { AiAssistantMessage, AiFileRef, AiImportJob, AiImportMapping, AiPart, AiRowPatch } from '@/types';
 import { messagePlainText } from '@/utils/aiStream';
 import { AiMark } from './AiMark';
 import { DataTableCard } from './DataTableCard';
@@ -14,6 +14,7 @@ export interface ProposalActions {
   applyFix: (jobId: string, patches: AiRowPatch[]) => Promise<unknown>;
   commit: (job: AiImportJob) => Promise<AiImportJob>;
   download: (file: AiFileRef) => Promise<void>;
+  saveTemplate: (job: AiImportJob, name: string) => Promise<AiImportMapping>;
 }
 
 interface AssistantMessageProps {
@@ -126,6 +127,7 @@ export const AssistantMessage = ({ message, canRetry, onRetry, isSuperseded, act
                   superseded={isSuperseded(index)}
                   onApplyFix={(patches) => actions.applyFix(part.job.id, patches)}
                   onCommit={() => actions.commit(part.job)}
+                  onSaveTemplate={(name) => actions.saveTemplate(part.job, name)}
                   onDownload={() => (part.job.output_file ? actions.download(part.job.output_file) : Promise.resolve())}
                 />
               );

@@ -13,14 +13,16 @@ import type {
   AiConversationHit,
   AiFileRef,
   AiImportJob,
+  AiImportMapping,
   AiMessage,
   AiRowPatch,
   AiStreamEvent,
   AiUserMessage,
 } from '@/types';
-import { validateAiFile } from '@/utils/aiAssistant';
+import { IMPORT_KIND_META, validateAiFile } from '@/utils/aiAssistant';
 import { applyStreamEvent, CONNECTION_LOST_MESSAGE, failMessage, stopMessage } from '@/utils/aiStream';
 import { importTemplateColumns } from '@/utils/excelImport';
+import { templateNameProblem } from '@/utils/importMappings';
 import {
   answerBeforeError,
   answerBudgetAdmin,
@@ -37,6 +39,13 @@ import {
   INVOICE_PREVIEW,
   patchIntro,
   type ScriptPart,
+  SEED_TRANSACTION_FIELDS,
+  TEMPLATE_DIFFERENCES,
+  templateIntro,
+  templateNeedsFile,
+  templateOffer,
+  templateText,
+  templateWrongKind,
   type TemplateRow,
   validateRows,
 } from './fixtures';
@@ -54,11 +63,19 @@ interface MockJob {
   conversation_id: string;
 }
 
+interface MockMapping extends Omit<AiImportMapping, 'can_manage'> {
+  created_by_id: string;
+}
+
 interface MockDb {
   conversations: AiConversation[];
   messages: Record<string, AiMessage[]>;
+  /** Jobs of a conversation, and drafts of the Template Mapping upload (`conversation_id` ''). */
   jobs: Record<string, MockJob>;
   files: Record<string, MockFile>;
+  mappings: MockMapping[];
+  /** A template the assistant offered for a file, per conversation, waiting for a yes or no. */
+  offers: Record<string, { file_id: string; mapping_id: string }>;
 }
 
 interface MockUser {
@@ -112,6 +129,11 @@ const load = (): { db: MockDb; user: MockUser } => {
   }
   if (!db) {
     db = seed(user);
+    localStorage.setItem(key, JSON.stringify(db));
+  } else if (!Array.isArray(db.mappings)) {
+    // Stored before Template Mapping existed: add the demo templates, keep everything else.
+    db.mappings = seedMappings(user);
+    db.offers = {};
     localStorage.setItem(key, JSON.stringify(db));
   }
   cache = { key, db };
@@ -172,8 +194,14 @@ const titleFor = (text: string, files: AiFileRef[]): string => {
 
 // --- Import jobs ------------------------------------------------------------
 
-const createJob = (db: MockDb, conversationId: string, source: AiFileRef, sheet: string): AiImportJob => {
-  const rows = iconTemplateRows();
+const createJob = (
+  db: MockDb,
+  conversationId: string,
+  source: AiFileRef,
+  sheet: string,
+  template: AiImportJob['template'] = null,
+  rows: TemplateRow[] = iconTemplateRows(),
+): AiImportJob => {
   const output: AiFileRef = {
     id: uuid(),
     kind: 'output',
@@ -194,6 +222,7 @@ const createJob = (db: MockDb, conversationId: string, source: AiFileRef, sheet:
     output_file: output,
     result: null,
     errors: [],
+    template,
     ...validateRows(rows),
   };
   db.jobs[job.id] = { job, rows, conversation_id: conversationId };
@@ -247,6 +276,67 @@ const pendingJob = (db: MockDb, conversationId: string): MockJob | null =>
     (j) => j.conversation_id === conversationId && j.job.status === 'validated' && j.job.issues.length > 0,
   ) ?? null;
 
+// --- Template Mapping -------------------------------------------------------
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
+const sourceColumns = (fields: AiImportJob['mapping']) => fields.flatMap((field) => (field.source ? [field.source] : []));
+
+const seedMappings = (user: MockUser): MockMapping[] => [
+  {
+    id: uuid(),
+    name: 'Rekap Tagihan Invoice - Ver.1',
+    kind: 'invoices',
+    source_filename: 'Rekap Tagihan ICON Jan 2026.xlsx',
+    sheet: 'Rekap',
+    header_row: 4,
+    headers: sourceColumns(ICON_MAPPING),
+    fields: ICON_MAPPING,
+    created_by: 'Admin Keuangan',
+    created_by_id: 'seed-admin',
+    created_at: daysAgo(12),
+    use_count: 3,
+    last_used_at: daysAgo(2),
+  },
+  {
+    id: uuid(),
+    name: 'Realisasi Biaya Proyek - Ver.2',
+    kind: 'transactions',
+    source_filename: 'Realisasi Biaya Feb 2026.xlsx',
+    sheet: 'Biaya',
+    header_row: 1,
+    headers: sourceColumns(SEED_TRANSACTION_FIELDS),
+    fields: SEED_TRANSACTION_FIELDS,
+    created_by: user.name,
+    created_by_id: user.id,
+    created_at: daysAgo(30),
+    use_count: 7,
+    last_used_at: daysAgo(6),
+  },
+];
+
+const byRecentUse = (a: MockMapping, b: MockMapping) =>
+  (b.last_used_at ?? b.created_at).localeCompare(a.last_used_at ?? a.created_at);
+
+const mappingOut = (mapping: MockMapping, user: MockUser): AiImportMapping => {
+  const { created_by_id: createdBy, ...rest } = clone(mapping);
+  return { ...rest, can_manage: createdBy === user.id || user.role === 'admin' };
+};
+
+/** A template the user may rename or delete: its maker, or any admin. */
+const managedMapping = (db: MockDb, user: MockUser, id: string): MockMapping => {
+  const mapping = db.mappings.find((m) => m.id === id);
+  if (!mapping) throw new Error('Template tidak ditemukan.');
+  if (mapping.created_by_id !== user.id && user.role !== 'admin') {
+    throw new Error('Hanya pembuat template atau admin yang bisa mengubah atau menghapusnya.');
+  }
+  return mapping;
+};
+
+/** The template a demo file "matches": every demo file is the ICON invoice recap. */
+const matchingMapping = (db: MockDb): MockMapping | null =>
+  [...db.mappings].filter((m) => m.kind === 'invoices').sort(byRecentUse)[0] ?? null;
+
 // --- Scripted answers -------------------------------------------------------
 
 interface Plan {
@@ -255,6 +345,49 @@ interface Plan {
   error?: string;
 }
 
+const DEMO_NOTE: ScriptPart = {
+  type: 'text',
+  text: '\n\n*Mode demo: isi file Anda belum dibaca. Baris di atas adalah contoh dari rekap tagihan ICON.*',
+};
+
+const lastSourceFile = (db: MockDb, conversationId: string): AiFileRef | null =>
+  (db.messages[conversationId] ?? [])
+    .filter((m): m is AiUserMessage => m.role === 'user' && m.files.length > 0)
+    .pop()?.files[0] ?? null;
+
+/** The model maps the file itself (no template). */
+const mapFresh = (db: MockDb, conversationId: string, source: AiFileRef): Plan => {
+  const sheet = db.files[source.id]?.sheets[0] ?? 'Rekap';
+  const job = createJob(db, conversationId, source, sheet);
+  return {
+    parts: [
+      ...conversionIntro(sheet, job.total_rows),
+      { type: 'import_proposal', job, show_mapping: true },
+      ...conversionOutro(job.issues.map((i) => i.row)),
+      DEMO_NOTE,
+    ],
+  };
+};
+
+/** Code applies a saved template; only columns that differ from it would be mapped by the model. */
+const mapWithTemplate = (db: MockDb, conversationId: string, source: AiFileRef, mapping: MockMapping): Plan => {
+  if (mapping.kind !== 'invoices') return { parts: templateWrongKind(mapping.name, IMPORT_KIND_META[mapping.kind].template) };
+  const sheet = db.files[source.id]?.sheets[0] ?? 'Rekap';
+  const differences = /beda/i.test(source.filename) ? TEMPLATE_DIFFERENCES : [];
+  const job = createJob(db, conversationId, source, sheet, { id: mapping.id, name: mapping.name, differences });
+  mapping.use_count += 1;
+  mapping.last_used_at = new Date().toISOString();
+  return {
+    parts: [
+      ...templateIntro(mapping.name),
+      templateText(mapping.name, sheet, differences),
+      { type: 'import_proposal', job, show_mapping: false },
+      ...conversionOutro(job.issues.map((i) => i.row)),
+      DEMO_NOTE,
+    ],
+  };
+};
+
 const planAnswer = (db: MockDb, user: MockUser, conversationId: string, message: AiUserMessage): Plan => {
   const lower = message.text.toLowerCase();
   const previous = (db.messages[conversationId] ?? [])
@@ -262,20 +395,33 @@ const planAnswer = (db: MockDb, user: MockUser, conversationId: string, message:
     .pop();
 
   const source = message.files[0];
+  const mentioned = (message.mappings ?? [])
+    .map((ref) => db.mappings.find((m) => m.id === ref.id))
+    .find((m): m is MockMapping => m !== undefined);
+  if (mentioned) {
+    const file = source ?? lastSourceFile(db, conversationId);
+    if (!file) return { parts: templateNeedsFile(mentioned.name) };
+    delete db.offers[conversationId];
+    return mapWithTemplate(db, conversationId, file, mentioned);
+  }
   if (source) {
-    const sheet = db.files[source.id]?.sheets[0] ?? 'Rekap';
-    const job = createJob(db, conversationId, source, sheet);
-    return {
-      parts: [
-        ...conversionIntro(sheet, job.total_rows),
-        { type: 'import_proposal', job, show_mapping: true },
-        ...conversionOutro(job.issues.map((i) => i.row)),
-        {
-          type: 'text',
-          text: '\n\n*Mode demo: isi file Anda belum dibaca. Baris di atas adalah contoh dari rekap tagihan ICON.*',
-        },
-      ],
-    };
+    // Without a mention a known format is only offered; the user decides.
+    const known = matchingMapping(db);
+    if (!known) return mapFresh(db, conversationId, source);
+    db.offers[conversationId] = { file_id: source.id, mapping_id: known.id };
+    return { parts: templateOffer(known.name) };
+  }
+
+  const offer = db.offers[conversationId];
+  const offeredFile = offer ? db.files[offer.file_id]?.ref : undefined;
+  const offered = offer ? db.mappings.find((m) => m.id === offer.mapping_id) : undefined;
+  if (offeredFile && /\b(tidak|jangan|bukan)\b|dari awal|ulang/.test(lower)) {
+    delete db.offers[conversationId];
+    return mapFresh(db, conversationId, offeredFile);
+  }
+  if (offeredFile && offered && /\b(ya|iya|boleh|pakai|setuju|ok|oke|lanjut)\b/.test(lower)) {
+    delete db.offers[conversationId];
+    return mapWithTemplate(db, conversationId, offeredFile, offered);
   }
 
   if (/simulasi error|\berror\b|gagal/.test(lower) && previous?.status !== 'error') {
@@ -350,7 +496,7 @@ const playParts = async (parts: ScriptPart[], emit: (event: AiStreamEvent) => vo
 // --- Seed -------------------------------------------------------------------
 
 const seed = (user: MockUser): MockDb => {
-  const db: MockDb = { conversations: [], messages: {}, jobs: {}, files: {} };
+  const db: MockDb = { conversations: [], messages: {}, jobs: {}, files: {}, mappings: seedMappings(user), offers: {} };
   const now = Date.now();
 
   const at = (daysAgo: number, hours: number, minutes: number, seconds = 0): string => {
@@ -512,6 +658,7 @@ export const mockAiApi: AiApi = {
     findConversation(db, id);
     db.conversations = db.conversations.filter((c) => c.id !== id);
     delete db.messages[id];
+    delete db.offers[id];
     Object.entries(db.jobs).forEach(([jobId, job]) => {
       if (job.conversation_id !== id) return;
       if (job.job.output_file) delete db.files[job.job.output_file.id];
@@ -534,7 +681,18 @@ export const mockAiApi: AiApi = {
     const messages = (db.messages[id] ??= []);
     const files = body.file_ids.map((fileId) => db.files[fileId]?.ref).filter((f): f is AiFileRef => !!f);
 
-    const userMessage: AiUserMessage = { id: uuid(), role: 'user', created_at: new Date().toISOString(), text: body.message, files };
+    const mappings = (body.mapping_ids ?? [])
+      .map((mappingId) => db.mappings.find((m) => m.id === mappingId))
+      .filter((m): m is MockMapping => m !== undefined)
+      .map((m) => ({ id: m.id, name: m.name }));
+    const userMessage: AiUserMessage = {
+      id: uuid(),
+      role: 'user',
+      created_at: new Date().toISOString(),
+      text: body.message,
+      files,
+      mappings,
+    };
     let assistant: AiAssistantMessage = {
       id: uuid(),
       role: 'assistant',
@@ -636,5 +794,98 @@ export const mockAiApi: AiApi = {
     syncJob(db, mockJob);
     save();
     return clone(mockJob.job);
+  },
+
+  listImportMappings: async () => {
+    await sleep(200);
+    const { db, user } = load();
+    return [...db.mappings].sort(byRecentUse).map((m) => mappingOut(m, user));
+  },
+
+  mapSampleFile: async (file, kind, signal) => {
+    const problem = validateAiFile(file);
+    if (problem) throw new Error(problem);
+    const sheets = await readSheets(file);
+    await sleep(1800, signal);
+    if (kind !== 'invoices') {
+      throw new Error('Mode demo hanya punya contoh rekap tagihan, jadi hanya bisa dipetakan ke Template Invoice.');
+    }
+    const { db } = load();
+    const ref: AiFileRef = { id: uuid(), kind: 'source', filename: file.name, size_bytes: file.size, sheet_count: sheets.length || null };
+    db.files[ref.id] = { ref, sheets, job_id: null };
+    const rows = iconTemplateRows();
+    if (!/salah/i.test(file.name)) {
+      // A demo sample is clean unless its name says "salah": apply the suggested fixes up front.
+      validateRows(rows)
+        .issues.flatMap((issue) => issue.fix?.patches ?? [])
+        .forEach((patch) => {
+          const row = rows.find((r) => r.row === patch.row);
+          if (row) row[patch.field] = patch.value;
+        });
+    }
+    const job = createJob(db, '', ref, sheets[0] ?? 'Rekap', null, rows);
+    save();
+    return clone(job);
+  },
+
+  saveImportMapping: async (jobId, name) => {
+    await sleep(400);
+    const { db, user } = load();
+    const mockJob = db.jobs[jobId];
+    if (!mockJob) throw new Error('Hasil mapping tidak ditemukan.');
+    const problem = templateNameProblem(name, db.mappings);
+    if (problem) throw new Error(problem);
+    const { job } = mockJob;
+    if (job.issue_count > 0) {
+      throw new Error('Masih ada baris yang perlu diperbaiki. Template hanya bisa disimpan dari hasil mapping yang bersih.');
+    }
+    const mapping: MockMapping = {
+      id: uuid(),
+      name: name.trim(),
+      kind: job.kind,
+      source_filename: job.source_filename,
+      sheet: job.sheet,
+      header_row: 4,
+      headers: sourceColumns(job.mapping),
+      fields: job.mapping,
+      created_by: user.name,
+      created_by_id: user.id,
+      created_at: new Date().toISOString(),
+      use_count: 0,
+      last_used_at: null,
+    };
+    db.mappings.push(mapping);
+    mockJob.job = { ...job, template: { id: mapping.id, name: mapping.name, differences: [] } };
+    if (mockJob.conversation_id) syncJob(db, mockJob);
+    save();
+    return mappingOut(mapping, user);
+  },
+
+  renameImportMapping: async (id, name) => {
+    await sleep(300);
+    const { db, user } = load();
+    const mapping = managedMapping(db, user, id);
+    const problem = templateNameProblem(name, db.mappings, id);
+    if (problem) throw new Error(problem);
+    mapping.name = name.trim();
+    Object.values(db.jobs).forEach((mockJob) => {
+      const template = mockJob.job.template;
+      if (template?.id !== id) return;
+      mockJob.job = { ...mockJob.job, template: { ...template, name: mapping.name } };
+      if (mockJob.conversation_id) syncJob(db, mockJob);
+    });
+    save();
+    return mappingOut(mapping, user);
+  },
+
+  deleteImportMapping: async (id) => {
+    await sleep(300);
+    const { db, user } = load();
+    managedMapping(db, user, id);
+    db.mappings = db.mappings.filter((m) => m.id !== id);
+    Object.entries(db.offers).forEach(([conversationId, offer]) => {
+      if (offer.mapping_id === id) delete db.offers[conversationId];
+    });
+    save();
   },
 };

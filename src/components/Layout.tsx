@@ -21,6 +21,7 @@ import {
   Layers,
   ClipboardList,
   Sparkles,
+  FileCog,
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -59,6 +60,7 @@ const navigationItems: NavItem[] = [
   { title: 'Jenis Biaya', url: '/cost-types', icon: Receipt, roles: ['admin'] },
   { title: 'Jenis Beban Operasional', url: '/operational-cost-types', icon: Building2, roles: ['admin'] },
   { title: 'Master Potongan', url: '/deduction-types', icon: Receipt, roles: ['admin'] },
+  { title: 'Template Mapping', url: '/import-mappings', icon: FileCog, roles: ['admin', 'user'] },
 ];
 
 const navigationBudgetGroup: NavGroup = {

@@ -7,6 +7,8 @@ import type {
   AiConversationHit,
   AiFileRef,
   AiImportJob,
+  AiImportMapping,
+  AiMappingRef,
   AiMessagesResponse,
   AiRowPatch,
   AiUserMessage,
@@ -22,6 +24,7 @@ import {
   stopMessage,
 } from '@/utils/aiStream';
 import { getErrorMessage } from '@/utils/getErrorMessage';
+import { IMPORT_MAPPINGS_KEY } from '@/hooks/useImportMappings';
 
 export const AI_CONVERSATIONS_KEY = ['ai-conversations'] as const;
 export const aiMessagesKey = (id: UUID) => ['ai-messages', id] as const;
@@ -29,6 +32,8 @@ export const aiMessagesKey = (id: UUID) => ['ai-messages', id] as const;
 export interface SendInput {
   text: string;
   files: AiFileRef[];
+  /** Template Mappings mentioned in the text with `@`. */
+  mappings: AiMappingRef[];
 }
 
 export interface AiChat {
@@ -42,6 +47,8 @@ export interface AiChat {
   deleteConversation: (conversationId: UUID) => Promise<void>;
   applyFix: (conversationId: UUID, jobId: UUID, patches: AiRowPatch[]) => Promise<AiImportJob>;
   commitJob: (conversationId: UUID, job: AiImportJob) => Promise<AiImportJob>;
+  /** Saves how a job was mapped as a Template Mapping; the card then shows it. */
+  saveTemplate: (conversationId: UUID, job: AiImportJob, name: string) => Promise<AiImportMapping>;
 }
 
 /**
@@ -102,7 +109,7 @@ export const useAiChat = (onConversationCreated: (conversation: AiConversation) 
         ...data,
         messages: [
           ...data.messages,
-          { id: pendingUserId, role: 'user', created_at: createdAt, text: input.text, files: input.files },
+          { id: pendingUserId, role: 'user', created_at: createdAt, text: input.text, files: input.files, mappings: input.mappings },
           { id: assistantId, role: 'assistant', created_at: createdAt, parts: [], status: 'streaming' },
         ],
       }));
@@ -117,7 +124,12 @@ export const useAiChat = (onConversationCreated: (conversation: AiConversation) 
       try {
         await aiApi.streamChat(
           conversationId,
-          { message: input.text, effort: effort, file_ids: input.files.map((file) => file.id) },
+          {
+            message: input.text,
+            effort: effort,
+            file_ids: input.files.map((file) => file.id),
+            mapping_ids: input.mappings.map((mapping) => mapping.id),
+          },
           {
             signal: controller.signal,
             onEvent: (event) => {
@@ -176,7 +188,9 @@ export const useAiChat = (onConversationCreated: (conversation: AiConversation) 
     (conversationId: UUID, effort: AiEffort) => {
       const data = queryClient.getQueryData<AiMessagesResponse>(aiMessagesKey(conversationId));
       const lastUser = data?.messages.filter((m): m is AiUserMessage => m.role === 'user').pop();
-      if (lastUser) void runStream(conversationId, { text: lastUser.text, files: lastUser.files }, effort);
+      if (lastUser) {
+        void runStream(conversationId, { text: lastUser.text, files: lastUser.files, mappings: lastUser.mappings ?? [] }, effort);
+      }
     },
     [queryClient, runStream],
   );
@@ -219,5 +233,17 @@ export const useAiChat = (onConversationCreated: (conversation: AiConversation) 
     [setMessages],
   );
 
-  return { streamingIds, send, stop, retry, deleteConversation, applyFix, commitJob };
+  const saveTemplate = useCallback(
+    async (conversationId: UUID, job: AiImportJob, name: string) => {
+      const mapping = await aiApi.saveImportMapping(job.id, name);
+      setMessages(conversationId, (data) =>
+        replaceJob(data, { ...job, template: { id: mapping.id, name: mapping.name, differences: [] } }),
+      );
+      void queryClient.invalidateQueries({ queryKey: IMPORT_MAPPINGS_KEY });
+      return mapping;
+    },
+    [queryClient, setMessages],
+  );
+
+  return { streamingIds, send, stop, retry, deleteConversation, applyFix, commitJob, saveTemplate };
 };

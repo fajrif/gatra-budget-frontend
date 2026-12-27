@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight,
+  BookmarkPlus,
   CircleCheck,
   Download,
   ExternalLink,
+  FileCog,
   FileInput,
   Loader2,
   Pencil,
@@ -14,11 +15,13 @@ import {
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useConfirm } from '@/hooks/useConfirm';
-import type { AiImportIssue, AiImportJob, AiRowPatch } from '@/types';
-import { formatAiCell, formatDateTime, IMPORT_KIND_META, isNumericColumn } from '@/utils/aiAssistant';
+import type { AiImportIssue, AiImportJob, AiImportMapping, AiRowPatch } from '@/types';
+import { formatDateTime, IMPORT_KIND_META } from '@/utils/aiAssistant';
 import { formatRupiah } from '@/utils/formatters';
 import { getErrorMessage } from '@/utils/getErrorMessage';
 import { cn } from '@/lib/utils';
+import { FactList, MappingList, PreviewTable } from './importParts';
+import { SaveTemplateDialog } from './SaveTemplateDialog';
 
 interface ImportProposalCardProps {
   job: AiImportJob;
@@ -28,6 +31,7 @@ interface ImportProposalCardProps {
   onApplyFix: (patches: AiRowPatch[]) => Promise<unknown>;
   onCommit: () => Promise<AiImportJob>;
   onDownload: () => Promise<void>;
+  onSaveTemplate: (name: string) => Promise<AiImportMapping>;
 }
 
 type Pill = { tone: 'amber' | 'green' | 'red'; text: string };
@@ -36,89 +40,6 @@ const PILL_STYLE: Record<Pill['tone'], string> = {
   amber: 'bg-amber-50 text-amber-800 ring-amber-200',
   green: 'bg-green-50 text-green-700 ring-green-200',
   red: 'bg-red-50 text-red-700 ring-red-200',
-};
-
-const MappingList = ({ job }: { job: AiImportJob }) => (
-  <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-    {job.mapping.map((field) => (
-      <li key={field.target} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 text-sm">
-        <span className={field.source ? 'text-slate-700' : 'italic text-slate-400'}>{field.source ?? 'tidak ada di file'}</span>
-        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-label="menjadi" />
-        <code className="rounded bg-blue-50 px-1.5 py-0.5 font-mono text-xs text-blue-800">{field.target}</code>
-        {field.note && <span className="ml-auto text-right text-xs text-slate-500">{field.note}</span>}
-      </li>
-    ))}
-  </ul>
-);
-
-/** Label/value rows stacked vertically (no stat boxes, per the design). */
-const FactList = ({ items }: { items: { label: string; value: string; tone?: 'amber' | 'muted' }[] }) => (
-  <dl className="divide-y divide-slate-100 px-4">
-    {items.map((item) => (
-      <div key={item.label} className="flex items-baseline justify-between gap-4 py-2 text-sm">
-        <dt className="text-slate-500">{item.label}</dt>
-        <dd
-          className={cn(
-            'text-right font-medium tabular-nums',
-            item.tone === 'amber' ? 'text-amber-700' : item.tone === 'muted' ? 'text-slate-500' : 'text-slate-900',
-          )}
-        >
-          {item.value}
-        </dd>
-      </div>
-    ))}
-  </dl>
-);
-
-const PreviewTable = ({ job }: { job: AiImportJob }) => {
-  const hidden = job.total_rows - job.preview_rows.length;
-  return (
-    <div className="border-t border-slate-100">
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-b border-slate-100">
-              {[{ key: 'row', label: 'Baris', type: 'number' as const }, ...job.preview_columns].map((col) => (
-                <th
-                  key={col.key}
-                  scope="col"
-                  className={cn(
-                    'whitespace-nowrap px-2.5 py-2 text-[11px] first:pl-4 last:pr-4 font-semibold uppercase tracking-wide text-slate-500',
-                    isNumericColumn(col.type) && col.key !== 'row' ? 'text-right' : 'text-left',
-                  )}
-                >
-                  {col.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {job.preview_rows.map((row) => (
-              <tr key={String(row.row)}>
-                <td className="py-2 pl-4 pr-2.5 tabular-nums text-slate-400">{row.row}</td>
-                {job.preview_columns.map((col) => (
-                  <td
-                    key={col.key}
-                    className={cn(
-                      'px-2.5 py-2 text-slate-700 last:pr-4',
-                      // A multi-month SPR period may wrap; everything else stays on one line.
-                      col.type === 'month' ? 'min-w-[5.5rem]' : 'whitespace-nowrap',
-                      isNumericColumn(col.type) && 'text-right tabular-nums',
-                    )}
-                  >
-                    {formatAiCell(row[col.key] ?? null, col.type, { currencySymbol: false, compact: true })}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {hidden > 0 && (
-        <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">+ {hidden} baris lainnya ada di file unduhan</p>
-      )}
-    </div>
-  );
 };
 
 const IssueItem = ({ issue, busy, onFix }: { issue: AiImportIssue; busy: boolean; onFix: () => void }) => (
@@ -144,11 +65,20 @@ const IssueItem = ({ issue, busy, onFix }: { issue: AiImportIssue; busy: boolean
  * needs fixing, and the download / "Upload ke Sistem" actions. Uploading only
  * happens here, after the user confirms; the assistant itself cannot upload.
  */
-export const ImportProposalCard = ({ job, showMapping, superseded, onApplyFix, onCommit, onDownload }: ImportProposalCardProps) => {
+export const ImportProposalCard = ({
+  job,
+  showMapping,
+  superseded,
+  onApplyFix,
+  onCommit,
+  onDownload,
+  onSaveTemplate,
+}: ImportProposalCardProps) => {
   const confirm = useConfirm();
   const { toast } = useToast();
   const [fixing, setFixing] = useState<number | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const meta = IMPORT_KIND_META[job.kind];
 
   if (superseded) {
@@ -167,6 +97,9 @@ export const ImportProposalCard = ({ job, showMapping, superseded, onApplyFix, o
   const failed = job.status === 'failed';
   const issueRows = job.issue_rows;
   const unlisted = job.issue_count - job.issues.length;
+  const template = job.template ?? null;
+  // A clean mapping can become a template, unless it already is one exactly.
+  const canSaveTemplate = job.issue_count === 0 && !committing && (!template || template.differences.length > 0);
   const created = job.dry_run?.created ?? 0;
   const updated = job.dry_run?.updated ?? 0;
 
@@ -248,7 +181,7 @@ export const ImportProposalCard = ({ job, showMapping, superseded, onApplyFix, o
 
   return (
     <div className="space-y-3">
-      {showMapping && <MappingList job={job} />}
+      {showMapping && <MappingList fields={job.mapping} />}
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex items-start gap-3 px-4 py-3">
@@ -263,6 +196,20 @@ export const ImportProposalCard = ({ job, showMapping, superseded, onApplyFix, o
             {pill.text}
           </span>
         </div>
+
+        {template && (
+          <div className="flex items-start gap-2.5 border-t border-slate-100 px-4 py-2.5 text-sm">
+            <FileCog className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
+            <div className="min-w-0">
+              <p className="text-slate-600">
+                Template mapping <span className="font-medium text-slate-900">{template.name}</span>
+              </p>
+              {template.differences.length > 0 && (
+                <p className="mt-0.5 text-xs text-amber-700">Berbeda dari template: {template.differences.join('; ')}</p>
+              )}
+            </div>
+          </div>
+        )}
 
         {committed && job.result ? (
           <div className="border-t border-slate-100 px-4 py-3">
@@ -342,6 +289,12 @@ export const ImportProposalCard = ({ job, showMapping, superseded, onApplyFix, o
                 <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
                 Buka halaman {meta.module}
               </Link>
+              {canSaveTemplate && (
+                <Button variant="outline" size="sm" className="h-9" onClick={() => setSavingTemplate(true)}>
+                  <BookmarkPlus className="mr-1.5 h-3.5 w-3.5" />
+                  Simpan sebagai template
+                </Button>
+              )}
               <Button size="sm" className="ml-auto h-9" disabled>
                 <CircleCheck className="mr-1.5 h-3.5 w-3.5" />
                 Sudah diupload
@@ -353,6 +306,12 @@ export const ImportProposalCard = ({ job, showMapping, superseded, onApplyFix, o
                 {downloading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-1.5 h-3.5 w-3.5" />}
                 Unduh Excel
               </Button>
+              {canSaveTemplate && (
+                <Button variant="outline" size="sm" className="h-9" onClick={() => setSavingTemplate(true)}>
+                  <BookmarkPlus className="mr-1.5 h-3.5 w-3.5" />
+                  Simpan sebagai template
+                </Button>
+              )}
               {blocking && (
                 <span className="text-xs text-slate-500">
                   Perbaiki {issueRows} baris dulu, atau minta saya mengecualikannya.
@@ -371,6 +330,13 @@ export const ImportProposalCard = ({ job, showMapping, superseded, onApplyFix, o
           )}
         </div>
       </div>
+
+      <SaveTemplateDialog
+        job={job}
+        open={savingTemplate}
+        onClose={() => setSavingTemplate(false)}
+        onSave={onSaveTemplate}
+      />
     </div>
   );
 };
