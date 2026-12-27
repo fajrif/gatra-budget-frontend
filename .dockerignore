@@ -1,0 +1,8 @@
+# Keep the build context to the sources: local env files (dev settings such as
+# VITE_AI_MOCK=true), installed packages and earlier builds stay out of the image.
+.git
+.env
+.env.*
+node_modules
+dist
+.DS_Store

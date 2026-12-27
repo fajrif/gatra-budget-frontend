@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { HandCoins, Pencil } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { invoiceStatusBadgeClasses, paymentMethodBadgeClasses } from '@/config/invoicesGridColumns';
 import { formatDate, formatRupiah } from '@/utils/formatters';
@@ -12,6 +13,10 @@ export interface InvoiceDetailDialogProps {
   invoice: Invoice | null;
   /** Name of the project's group, when it has one. */
   groupName?: string | null;
+  /** Shows "Ubah Invoice" when given. */
+  onEdit?: (invoice: Invoice) => void;
+  /** Shows "Kliring" / "Ubah Kliring" when given. */
+  onKliring?: (invoice: Invoice) => void;
 }
 
 const Badge = ({ label, classes }: { label: string; classes?: { bg: string; text: string; border: string } }) => (
@@ -29,10 +34,10 @@ const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   </div>
 );
 
-/** Read-only detail of one invoice, opened from the Monitoring Invoice table. */
-const InvoiceDetailDialog = ({ isOpen, onClose, invoice, groupName }: InvoiceDetailDialogProps) => (
+/** Detail of one invoice, opened from the Monitoring Invoice table. */
+const InvoiceDetailDialog = ({ isOpen, onClose, invoice, groupName, onEdit, onKliring }: InvoiceDetailDialogProps) => (
   <Dialog open={isOpen} onOpenChange={onClose}>
-    <DialogContent className="max-w-xl">
+    <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
       <DialogHeader>
         <DialogTitle>Detail Invoice {invoice?.no_invoice}</DialogTitle>
       </DialogHeader>
@@ -72,10 +77,22 @@ const InvoiceDetailDialog = ({ isOpen, onClose, invoice, groupName }: InvoiceDet
           <Row label="Deskripsi">{invoice.description || '-'}</Row>
         </dl>
       )}
-      <DialogFooter>
+      <DialogFooter className="gap-2">
         <Button type="button" variant="outline" onClick={onClose}>
           Tutup
         </Button>
+        {invoice && onKliring && (
+          <Button type="button" variant="outline" onClick={() => onKliring(invoice)}>
+            <HandCoins className="w-4 h-4 mr-2" />
+            {invoice.status === 'Kliring' ? 'Ubah Kliring' : 'Kliring'}
+          </Button>
+        )}
+        {invoice && onEdit && (
+          <Button type="button" className="bg-blue-900 hover:bg-blue-800" onClick={() => onEdit(invoice)}>
+            <Pencil className="w-4 h-4 mr-2" />
+            Ubah Invoice
+          </Button>
+        )}
       </DialogFooter>
     </DialogContent>
   </Dialog>

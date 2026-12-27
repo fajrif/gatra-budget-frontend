@@ -1,6 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { AiMessage, AiUserMessage } from '@/types';
 import { formatClock } from '@/utils/aiAssistant';
+import { splitMentions } from '@/utils/importMappings';
 import { AssistantMessage, type ProposalActions } from './AssistantMessage';
 import { FileCard } from './FileChip';
 
@@ -20,7 +21,15 @@ const UserMessage = ({ message }: { message: AiUserMessage }) => (
     ))}
     {message.text && (
       <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-blue-900 px-4 py-2.5 text-[15px] leading-6 text-white">
-        {message.text}
+        {splitMentions(message.text, message.mappings ?? []).map((segment, index) =>
+          segment.type === 'mention' ? (
+            <span key={index} title="Template mapping" className="inline-block rounded-md bg-white/15 px-1.5 font-medium">
+              @{segment.mapping.name}
+            </span>
+          ) : (
+            <Fragment key={index}>{segment.text}</Fragment>
+          ),
+        )}
       </div>
     )}
     <span className="text-xs text-slate-400">{formatClock(message.created_at)}</span>

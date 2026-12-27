@@ -13,8 +13,9 @@ import { useConfirm } from '@/hooks/useConfirm';
 const ActionMenuCellRenderer = <TData extends { id: string }>(
   params: ICellRendererParams<TData>,
 ) => {
-  const { data, onEdit, onDelete, onView, extraActions } = params;
+  const { data, onEdit, onDelete, onView, extraActions, canManage, editLabel = 'Ubah' } = params;
   const extra = data && extraActions ? extraActions(data) : [];
+  const manageable = !data || !canManage || canManage(data);
 
   const [isOpen, setIsOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
@@ -126,22 +127,26 @@ const ActionMenuCellRenderer = <TData extends { id: string }>(
                 Lihat
               </button>
             )}
-            <button
-              onClick={handleEdit}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
-              type="button"
-            >
-              <Pencil className="w-4 h-4" />
-              Ubah
-            </button>
-            <button
-              onClick={handleDelete}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
-              type="button"
-            >
-              <Trash2 className="w-4 h-4" />
-              Hapus
-            </button>
+            {manageable && (
+              <>
+                <button
+                  onClick={handleEdit}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                  type="button"
+                >
+                  <Pencil className="w-4 h-4" />
+                  {editLabel}
+                </button>
+                <button
+                  onClick={handleDelete}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+                  type="button"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Hapus
+                </button>
+              </>
+            )}
           </div>,
           document.body,
         )}

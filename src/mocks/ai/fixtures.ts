@@ -8,7 +8,7 @@ import type { AiImportJob, AiPart, AiTable, AiTableColumn, AiTableRow } from '@/
 /** One step of a scripted answer: the part as it ends up stored. */
 export type ScriptPart = AiPart;
 
-const tool = (id: string, name: string, label: string, status: 'done' | 'forbidden' = 'done'): ScriptPart => ({
+export const tool = (id: string, name: string, label: string, status: 'done' | 'forbidden' = 'done'): ScriptPart => ({
   type: 'tool',
   id,
   name,
@@ -16,7 +16,7 @@ const tool = (id: string, name: string, label: string, status: 'done' | 'forbidd
   status,
 });
 
-const text = (value: string): ScriptPart => ({ type: 'text', text: value });
+export const text = (value: string): ScriptPart => ({ type: 'text', text: value });
 
 const table = (value: AiTable): ScriptPart => ({ type: 'table', table: value });
 
@@ -295,7 +295,9 @@ const ICON_ISSUES: AiImportJob['issues'] = [
 const KNOWN_SP2K = new Set(Object.keys(PROJECTS));
 
 /** Re-checks rows the way the backend dry run would for this demo file. */
-export const validateRows = (rows: TemplateRow[]): Pick<AiImportJob, 'issues' | 'dry_run' | 'total_amount' | 'preview_rows'> => {
+export const validateRows = (
+  rows: TemplateRow[],
+): Pick<AiImportJob, 'issues' | 'issue_count' | 'issue_rows' | 'dry_run' | 'total_amount' | 'preview_rows'> => {
   const issues = ICON_ISSUES.filter((issue) => {
     const row = rows.find((r) => r.row === issue.row);
     if (!row) return false;
@@ -308,6 +310,8 @@ export const validateRows = (rows: TemplateRow[]): Pick<AiImportJob, 'issues' | 
   const updatedKeys = valid.map((row) => String(row.no_invoice)).filter((key) => EXISTING_INVOICES.has(key));
   return {
     issues,
+    issue_count: issues.length,
+    issue_rows: blocked.size,
     dry_run: { created: valid.length - updatedKeys.length, updated: updatedKeys.length, updated_keys: updatedKeys },
     total_amount: rows.reduce((sum, row) => sum + Number(row.nilai || 0), 0),
     preview_rows: rows.slice(0, PREVIEW_ROWS).map((row) => ({
@@ -351,4 +355,52 @@ export const conversionOutro = (issueRows: number[]): ScriptPart[] =>
 export const patchIntro = (count: number): ScriptPart[] => [
   tool('t-patch', 'patch_rows', `Memperbaiki ${count} baris`),
   tool('t-dry2', 'validate_import', 'Cek ulang ke sistem (dry run)'),
+];
+
+// --- Template Mapping ----------------------------------------------------------
+
+/** Demo files whose name contains "beda" have one column the template does not know. */
+export const TEMPLATE_DIFFERENCES = ['kolom “Keterangan” baru di file ini, tidak dipakai'];
+
+export const templateIntro = (template: string): ScriptPart[] => [
+  tool('t-file', 'inspect_file', 'Membaca file Excel'),
+  tool('t-map', 'apply_mapping', `Memakai template ${template}`),
+  tool('t-dry', 'validate_import', 'Cek ke sistem (dry run)'),
+];
+
+export const templateText = (template: string, sheet: string, differences: string[]): ScriptPart =>
+  text(
+    differences.length === 0
+      ? `Saya memetakan sheet “${sheet}” dengan template **${template}**. Semua kolomnya cocok, jadi tidak ada kolom yang ditebak ulang.`
+      : `Saya memetakan sheet “${sheet}” dengan template **${template}**. Ada yang berbeda dari template: ${differences.join('; ')}. ` +
+          'Kolom lainnya dipetakan persis seperti template.',
+  );
+
+export const templateOffer = (template: string): ScriptPart[] => [
+  tool('t-file', 'inspect_file', 'Membaca file Excel'),
+  text(
+    `Format file ini sudah pernah diupload sebelumnya dan cocok dengan template **${template}**. ` +
+      'Apakah Anda ingin saya memetakannya dengan template itu? Balas “ya” untuk memakai template, ' +
+      'atau “tidak” bila file ini perlu dipetakan dari awal.',
+  ),
+];
+
+export const templateNeedsFile = (template: string): ScriptPart[] => [
+  text(`Template **${template}** siap dipakai. Lampirkan file Excel-nya, lalu saya petakan dengan template itu.`),
+];
+
+export const templateWrongKind = (template: string, kindLabel: string): ScriptPart[] => [
+  text(
+    `Template **${template}** untuk ${kindLabel}, sedangkan mode demo hanya punya contoh rekap tagihan. ` +
+      'Coba dengan template untuk Template Invoice.',
+  ),
+];
+
+export const SEED_TRANSACTION_FIELDS: AiImportJob['mapping'] = [
+  { source: 'Kode Proyek', target: 'no_sp2k', note: 'dicocokkan ke data proyek' },
+  { source: 'Kategori', target: 'cost_type', note: 'dicocokkan ke Jenis Biaya' },
+  { source: 'Tanggal', target: 'tanggal_transaksi', note: '“15/03/2026” → 2026-03-15' },
+  { source: 'Nominal', target: 'jumlah_realisasi', note: '“2.500.000” → 2500000' },
+  { source: 'Uraian', target: 'deskripsi_realisasi', note: null },
+  { source: 'Jml TK', target: 'jumlah_tenaga_kerja', note: null },
 ];

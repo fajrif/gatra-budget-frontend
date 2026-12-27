@@ -120,7 +120,7 @@ const AiAssistant = () => {
       composerRef.current?.openFilePicker();
       return;
     }
-    void handleSend({ text: suggestion.prompt, files: [] });
+    void handleSend({ text: suggestion.prompt, files: [], mappings: [] });
   };
 
   const handleDelete = async () => {
@@ -153,6 +153,12 @@ const AiAssistant = () => {
       applyFix: (jobId, patches) =>
         activeId ? chat.applyFix(activeId, jobId, patches) : Promise.reject(new Error('Percakapan tidak aktif.')),
       commit: (job) => (activeId ? chat.commitJob(activeId, job) : Promise.reject(new Error('Percakapan tidak aktif.'))),
+      saveTemplate: (job, name) =>
+        activeId ? chat.saveTemplate(activeId, job, name) : Promise.reject(new Error('Percakapan tidak aktif.')),
+      refreshJob: (job) =>
+        activeId ? chat.refreshJob(activeId, job.id) : Promise.reject(new Error('Percakapan tidak aktif.')),
+      deleteTemplate: (job) =>
+        activeId ? chat.deleteTemplate(activeId, job) : Promise.reject(new Error('Percakapan tidak aktif.')),
       download: (file) => aiApi.downloadFile(file),
     }),
     [activeId, chat],

@@ -18,6 +18,10 @@ declare module 'ag-grid-community' {
     onDelete?: (row: TData) => void;
     /** Row view handler, where the resource supports a detail view. */
     onView?: (row: TData) => void;
+    /** False hides the row's Ubah and Hapus entries (e.g. a record only its maker or an admin may change). */
+    canManage?: (row: TData) => boolean;
+    /** Label of the edit entry; defaults to "Ubah". */
+    editLabel?: string;
     /** Extra entries for the row's action menu, computed from the row (e.g. Kliring states). */
     extraActions?: (row: TData) => GridRowAction<TData>[];
     /** Expand/collapse handler for tree-like rows (`ProjectGroupTreeCellRenderer`). */

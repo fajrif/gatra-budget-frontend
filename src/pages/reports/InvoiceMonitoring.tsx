@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/hooks/useAuth';
+import AddEditInvoiceDialog from '@/components/dialogs/operationals/AddEditInvoiceDialog';
+import KliringInvoiceDialog from '@/components/dialogs/operationals/KliringInvoiceDialog';
 import { invoicesAPI, projectGroupsAPI, projectsAPI } from '@/api/endpoints';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import Select from '@/components/ui/select';
@@ -26,6 +29,7 @@ import {
   buildGroupedOptions,
   buildMonitoringLines,
   parseMonitoringFilter,
+  MONITORING_MONTH_NAMES,
   toDMY,
   type MonitoringLine,
 } from '@/utils/invoiceMonitoring';
@@ -38,6 +42,11 @@ const yearOptions = Array.from({ length: 7 }, (_, i) => {
   const y = currentYear - 5 + i;
   return { value: String(y), label: String(y) };
 });
+
+const monthOptions = [
+  { value: '', label: 'Semua bulan' },
+  ...MONITORING_MONTH_NAMES.map((name, i) => ({ value: String(i + 1).padStart(2, '0'), label: name })),
+];
 
 type ExportLine = {
   bulan: string;
@@ -53,12 +62,20 @@ type ExportLine = {
 
 const InvoiceMonitoring = () => {
   const [year, setYear] = useState(currentYear);
+  const [month, setMonth] = useState('');
   const [selection, setSelection] = useState('');
   // The table loads only when "Cari" is pressed, and shows exactly what was searched
   // (changing the filters afterwards does not touch it until the next search).
-  const [searched, setSearched] = useState<{ year: number; selection: string } | null>(null);
+  const [searched, setSearched] = useState<{ year: number; month: string; selection: string } | null>(
+    null,
+  );
   const [showExport, setShowExport] = useState(false);
   const [detail, setDetail] = useState<Invoice | null>(null);
+  const [editing, setEditing] = useState<Invoice | null>(null);
+  const [clearing, setClearing] = useState<Invoice | null>(null);
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const queryClient = useQueryClient();
 
   const filter = searched ? parseMonitoringFilter(searched.selection) : null;
 
@@ -92,12 +109,35 @@ const InvoiceMonitoring = () => {
     [groups, projects],
   );
   const reportYear = searched?.year ?? year;
-  const { lines, total, received, deductions, unpaid, invoiceCount } = useMemo(
-    () => buildMonitoringLines(invoices ?? [], reportYear),
-    [invoices, reportYear],
-  );
+  const reportMonth = searched?.month ?? '';
+  const periodLabel = reportMonth
+    ? `${MONITORING_MONTH_NAMES[Number(reportMonth) - 1]} ${reportYear}`
+    : `tahun ${reportYear}`;
+  // Bulan narrows by billing period, like Tahun does. The table then lists only the
+  // matching invoices, still placed in the month they were billed in.
+  const { lines, total, received, deductions, unpaid, invoiceCount } = useMemo(() => {
+    const all = invoices ?? [];
+    if (!reportMonth) return buildMonitoringLines(all, reportYear);
+    const period = `${reportYear}-${reportMonth}`;
+    const result = buildMonitoringLines(
+      all.filter((inv) => inv.periode_tagihan?.includes(period)),
+      reportYear,
+    );
+    return { ...result, lines: result.lines.filter((l) => l.invoice) };
+  }, [invoices, reportYear, reportMonth]);
   const groupNameOf = (inv: Invoice | null) =>
     (groups ?? []).find((g) => g.id === inv?.project?.project_group_id)?.nama ?? null;
+
+  // Opened from the detail dialog, which closes first. The edit dialog only refreshes
+  // the invoice list, so this report is refreshed here.
+  const openFromDetail = (open: (inv: Invoice) => void) => (inv: Invoice) => {
+    setDetail(null);
+    open(inv);
+  };
+  const finishEdit = (shouldRefresh: boolean) => {
+    if (shouldRefresh) queryClient.invalidateQueries({ queryKey: ['reports'] });
+    setEditing(null);
+  };
 
   const exportExcel = async (filename: string) => {
     const data: ExportLine[] = lines.map((l: MonitoringLine) => ({
@@ -165,13 +205,24 @@ const InvoiceMonitoring = () => {
 
         <Card className="border-none shadow-lg">
           <CardContent className="pt-6">
-            <div className="grid grid-cols-1 md:grid-cols-[10rem_1fr_auto] gap-3 max-w-3xl items-end">
+            <div className="grid grid-cols-1 md:grid-cols-[8rem_11rem_1fr_auto] gap-3 max-w-4xl items-end">
               <div>
                 <Label>Tahun</Label>
                 <Select
                   options={yearOptions}
                   value={String(year)}
                   onChange={(v: string) => v && setYear(Number(v))}
+                  clearable={false}
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <Label>Bulan</Label>
+                <Select
+                  options={monthOptions}
+                  value={month}
+                  onChange={setMonth}
+                  placeholder="Semua bulan"
                   clearable={false}
                   className="mt-1"
                 />
@@ -192,9 +243,14 @@ const InvoiceMonitoring = () => {
                 className="bg-blue-900 hover:bg-blue-800 h-10"
                 disabled={isFetching}
                 onClick={() => {
-                  const next = { year, selection };
+                  const next = { year, month, selection };
                   // Same search again: refetch instead of waiting for a key change.
-                  if (searched && searched.year === next.year && searched.selection === next.selection) {
+                  if (
+                    searched &&
+                    searched.year === next.year &&
+                    searched.month === next.month &&
+                    searched.selection === next.selection
+                  ) {
                     void refetch();
                   } else {
                     setSearched(next);
@@ -214,7 +270,7 @@ const InvoiceMonitoring = () => {
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">Rincian per Bulan</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Tahun mengikuti periode tagihan. Invoice ditempatkan pada bulan tanggal tagihannya;{' '}
+                  Tahun dan Bulan mengikuti periode tagihan. Invoice ditempatkan pada bulan tanggal tagihannya;{' '}
                   <span className="italic">baris miring</span> berarti ditagih di luar tahun itu.{' '}
                   <span className="text-red-600">Periode merah</span> berarti periode tagihan tidak
                   sama dengan bulan tagihnya.
@@ -236,7 +292,7 @@ const InvoiceMonitoring = () => {
           <CardContent className="pt-6">
             {!searched ? (
               <div className="text-center py-8 text-slate-500">
-                Pilih tahun dan Group Proyek / Proyek, lalu klik Cari untuk menampilkan invoice.
+                Pilih tahun, bulan, dan Group Proyek / Proyek, lalu klik Cari untuk menampilkan invoice.
               </div>
             ) : isFetching ? (
               <div className="text-center py-8">Memuat...</div>
@@ -244,7 +300,7 @@ const InvoiceMonitoring = () => {
               <div className="overflow-x-auto">
                 {invoiceCount === 0 && (
                   <div className="text-center pb-4 text-slate-500">
-                    Belum ada invoice dengan periode tagihan tahun {reportYear}
+                    Belum ada invoice dengan periode tagihan {periodLabel}
                     {filter ? ' untuk pilihan ini' : ''}.
                   </div>
                 )}
@@ -360,12 +416,28 @@ const InvoiceMonitoring = () => {
         onClose={() => setDetail(null)}
         invoice={detail}
         groupName={groupNameOf(detail)}
+        onEdit={isAdmin ? openFromDetail(setEditing) : undefined}
+        onKliring={isAdmin ? openFromDetail(setClearing) : undefined}
+      />
+
+      <AddEditInvoiceDialog
+        isOpen={editing !== null}
+        onClose={() => finishEdit(false)}
+        editingItem={editing ?? undefined}
+        onFinish={finishEdit}
+      />
+
+      <KliringInvoiceDialog
+        isOpen={clearing !== null}
+        onClose={() => setClearing(null)}
+        invoice={clearing}
+        onFinish={() => setClearing(null)}
       />
 
       <ExportFilenameDialog
         isOpen={showExport}
         onClose={() => setShowExport(false)}
-        defaultFilename={`Monitoring-Invoice-${reportYear}`}
+        defaultFilename={`Monitoring-Invoice-${reportYear}${reportMonth ? `-${reportMonth}` : ''}`}
         onExport={exportExcel}
       />
     </div>
