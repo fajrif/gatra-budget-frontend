@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { aiApi } from '@/api/ai';
+import { aiApi, jobFromError } from '@/api/ai';
 import type {
   AiAssistantMessage,
   AiConversation,
@@ -211,7 +211,8 @@ export const useAiChat = (onConversationCreated: (conversation: AiConversation) 
         setMessages(conversationId, (data) => replaceJob(data, committed));
         return committed;
       } catch (error) {
-        setMessages(conversationId, (data) => replaceJob(data, job));
+        // A refused or changed upload comes with the job as it is now; otherwise nothing changed.
+        setMessages(conversationId, (data) => replaceJob(data, jobFromError(error) ?? job));
         throw error;
       }
     },

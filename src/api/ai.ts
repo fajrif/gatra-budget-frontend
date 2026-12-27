@@ -1,4 +1,4 @@
-import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import axios, { isAxiosError, type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { saveAs } from 'file-saver';
 import { mockAiApi } from '@/mocks/ai/mockApi';
 import type {
@@ -73,6 +73,15 @@ aiHttp.interceptors.response.use(
     return Promise.reject(error);
   },
 );
+
+/**
+ * The job as it is now, when an upload was refused (422), stopped because the check
+ * changed (409) or got no answer (504): the service sends it with the error.
+ */
+export const jobFromError = (error: unknown): AiImportJob | null => {
+  if (!isAxiosError<{ error?: string; job?: AiImportJob }>(error)) return null;
+  return error.response?.data?.job ?? null;
+};
 
 const errorFromResponse = async (response: Response): Promise<Error> => {
   try {
