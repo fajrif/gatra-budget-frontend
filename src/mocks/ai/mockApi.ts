@@ -13,6 +13,7 @@ import type {
   AiConversationHit,
   AiFileRef,
   AiImportJob,
+  AiTemplateRef,
   AiImportMapping,
   AiMessage,
   AiRowPatch,
@@ -61,6 +62,10 @@ interface MockJob {
   job: AiImportJob;
   rows: TemplateRow[];
   conversation_id: string;
+  /** The source's header row, compared to the templates' (absent on jobs stored before). */
+  headers?: string[];
+  /** The assistant's name for a format it mapped itself, saved under it after the upload. */
+  template_name?: string;
 }
 
 interface MockMapping extends Omit<AiImportMapping, 'can_manage'> {
@@ -194,6 +199,44 @@ const titleFor = (text: string, files: AiFileRef[]): string => {
 
 // --- Import jobs ------------------------------------------------------------
 
+// A file named "... format baru ..." has a column more than the demo recap and its payment
+// method as a value for every row: a format no template has yet, saved on its own once uploaded.
+const isNewFormat = (filename: string) => /format baru/i.test(filename);
+
+const NEW_FORMAT_MAPPING: AiImportJob['mapping'] = ICON_MAPPING.map((field) =>
+  field.target === 'metode_pembayaran' ? { ...field, note: '“Kontrak” untuk semua baris' } : field,
+);
+
+const fieldsFor = (filename: string) => (isNewFormat(filename) ? NEW_FORMAT_MAPPING : ICON_MAPPING);
+
+const formatHeaders = (filename: string) => [
+  ...sourceColumns(fieldsFor(filename)),
+  ...(isNewFormat(filename) ? ['Keterangan'] : []),
+];
+
+const sameHeaders = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((header, index) => header.toLowerCase() === b[index]?.toLowerCase());
+
+/** The values a template gives every row: its fields without a source column. */
+const fixedValues = (fields: AiImportJob['mapping']): Record<string, string> =>
+  Object.fromEntries(
+    fields.flatMap((field) => {
+      const match = field.source === null && field.note ? /^“(.+)” untuk semua baris$/.exec(field.note) : null;
+      return match?.[1] ? [[field.target, match[1]]] : [];
+    }),
+  );
+
+const templateRef = (mapping: MockMapping, origin: AiTemplateRef['origin'], differences: string[] = []): AiTemplateRef => ({
+  id: mapping.id,
+  name: mapping.name,
+  differences,
+  origin,
+  constants: fixedValues(mapping.fields),
+});
+
+const canSaveTemplate = (job: AiImportJob) =>
+  job.status !== 'committing' && job.issue_count === 0 && (!job.template || job.template.differences.length > 0);
+
 const createJob = (
   db: MockDb,
   conversationId: string,
@@ -216,7 +259,7 @@ const createJob = (
     source_filename: source.filename,
     sheet,
     total_rows: rows.length,
-    mapping: ICON_MAPPING,
+    mapping: fieldsFor(source.filename),
     preview_columns: INVOICE_PREVIEW,
     applied_fixes: [],
     output_file: output,
@@ -225,13 +268,21 @@ const createJob = (
     template,
     ...validateRows(rows),
   };
-  db.jobs[job.id] = { job, rows, conversation_id: conversationId };
+  job.can_save_template = canSaveTemplate(job);
+  db.jobs[job.id] = {
+    job,
+    rows,
+    conversation_id: conversationId,
+    headers: formatHeaders(source.filename),
+    template_name: template ? undefined : 'Rekap Tagihan Invoice',
+  };
   db.files[output.id] = { ref: output, sheets: ['Data'], job_id: job.id };
   return job;
 };
 
 /** Writes the newest state of a job into every stored proposal of it. */
 const syncJob = (db: MockDb, mockJob: MockJob) => {
+  mockJob.job.can_save_template = canSaveTemplate(mockJob.job);
   const messages = db.messages[mockJob.conversation_id] ?? [];
   db.messages[mockJob.conversation_id] = messages.map((message) =>
     message.role === 'assistant'
@@ -334,8 +385,41 @@ const managedMapping = (db: MockDb, user: MockUser, id: string): MockMapping => 
 };
 
 /** The template a demo file "matches": every demo file is the ICON invoice recap. */
-const matchingMapping = (db: MockDb): MockMapping | null =>
-  [...db.mappings].filter((m) => m.kind === 'invoices').sort(byRecentUse)[0] ?? null;
+/** The template the demo offers for a file: one with its header row, else (a demo recap) the newest. */
+const matchingMapping = (db: MockDb, source: AiFileRef): MockMapping | null => {
+  const invoices = [...db.mappings].filter((m) => m.kind === 'invoices').sort(byRecentUse);
+  const same = invoices.find((m) => sameHeaders(m.headers, formatHeaders(source.filename)));
+  return same ?? (isNewFormat(source.filename) ? null : (invoices[0] ?? null));
+};
+
+/** After an upload: a format no template has yet is saved as the next version of the assistant's name. */
+const autoSave = (db: MockDb, user: MockUser, mockJob: MockJob) => {
+  const { job, headers } = mockJob;
+  if (!mockJob.conversation_id || job.template || !headers) return;
+  if (db.mappings.some((m) => m.kind === job.kind && sameHeaders(m.headers, headers))) return;
+  const base = mockJob.template_name ?? `Invoice - ${basename(job.source_filename)}`;
+  const prefix = `${base} - Ver.`.toLowerCase();
+  const versions = db.mappings.map((m) =>
+    m.name.toLowerCase().startsWith(prefix) ? Number(m.name.slice(prefix.length)) || 0 : 0,
+  );
+  const mapping: MockMapping = {
+    id: uuid(),
+    name: `${base} - Ver.${Math.max(0, ...versions) + 1}`,
+    kind: job.kind,
+    source_filename: job.source_filename,
+    sheet: job.sheet,
+    header_row: 4,
+    headers,
+    fields: job.mapping,
+    created_by: user.name,
+    created_by_id: user.id,
+    created_at: new Date().toISOString(),
+    use_count: 0,
+    last_used_at: null,
+  };
+  db.mappings.push(mapping);
+  mockJob.job = { ...job, template: templateRef(mapping, 'auto') };
+};
 
 // --- Scripted answers -------------------------------------------------------
 
@@ -374,7 +458,7 @@ const mapWithTemplate = (db: MockDb, conversationId: string, source: AiFileRef, 
   if (mapping.kind !== 'invoices') return { parts: templateWrongKind(mapping.name, IMPORT_KIND_META[mapping.kind].template) };
   const sheet = db.files[source.id]?.sheets[0] ?? 'Rekap';
   const differences = /beda/i.test(source.filename) ? TEMPLATE_DIFFERENCES : [];
-  const job = createJob(db, conversationId, source, sheet, { id: mapping.id, name: mapping.name, differences });
+  const job = createJob(db, conversationId, source, sheet, templateRef(mapping, 'used', differences));
   mapping.use_count += 1;
   mapping.last_used_at = new Date().toISOString();
   return {
@@ -406,7 +490,7 @@ const planAnswer = (db: MockDb, user: MockUser, conversationId: string, message:
   }
   if (source) {
     // Without a mention a known format is only offered; the user decides.
-    const known = matchingMapping(db);
+    const known = matchingMapping(db, source);
     if (!known) return mapFresh(db, conversationId, source);
     db.offers[conversationId] = { file_id: source.id, mapping_id: known.id };
     return { parts: templateOffer(known.name) };
@@ -763,6 +847,14 @@ export const mockAiApi: AiApi = {
     await writeTemplate(mockJob, file.filename);
   },
 
+  getImportJob: async (jobId) => {
+    await sleep(150);
+    const { db } = load();
+    const mockJob = db.jobs[jobId];
+    if (!mockJob) throw new Error('Hasil mapping tidak ditemukan.');
+    return clone(mockJob.job);
+  },
+
   patchImportJob: async (jobId, patches) => {
     await sleep(550);
     const { db } = load();
@@ -791,6 +883,7 @@ export const mockAiApi: AiApi = {
         committed_by: user.name,
       },
     };
+    autoSave(db, user, mockJob);
     syncJob(db, mockJob);
     save();
     return clone(mockJob.job);
@@ -846,7 +939,7 @@ export const mockAiApi: AiApi = {
       source_filename: job.source_filename,
       sheet: job.sheet,
       header_row: 4,
-      headers: sourceColumns(job.mapping),
+      headers: mockJob.headers ?? sourceColumns(job.mapping),
       fields: job.mapping,
       created_by: user.name,
       created_by_id: user.id,
@@ -855,7 +948,7 @@ export const mockAiApi: AiApi = {
       last_used_at: null,
     };
     db.mappings.push(mapping);
-    mockJob.job = { ...job, template: { id: mapping.id, name: mapping.name, differences: [] } };
+    mockJob.job = { ...job, template: templateRef(mapping, 'saved') };
     if (mockJob.conversation_id) syncJob(db, mockJob);
     save();
     return mappingOut(mapping, user);
@@ -883,6 +976,13 @@ export const mockAiApi: AiApi = {
     const { db, user } = load();
     managedMapping(db, user, id);
     db.mappings = db.mappings.filter((m) => m.id !== id);
+    // Cards that saved it lose it and may be saved again; cards made with it keep its name.
+    Object.values(db.jobs).forEach((mockJob) => {
+      const template = mockJob.job.template;
+      if (template?.id !== id || (template.origin !== 'saved' && template.origin !== 'auto')) return;
+      mockJob.job = { ...mockJob.job, template: null };
+      if (mockJob.conversation_id) syncJob(db, mockJob);
+    });
     Object.entries(db.offers).forEach(([conversationId, offer]) => {
       if (offer.mapping_id === id) delete db.offers[conversationId];
     });

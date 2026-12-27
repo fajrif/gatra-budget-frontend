@@ -108,6 +108,18 @@ export interface AiMappingRef {
 }
 
 /**
+ * The Template Mapping a job was mapped with (`used`), saved as from the card
+ * (`saved`), or saved as on its own after the upload (`auto`).
+ */
+export interface AiTemplateRef extends AiMappingRef {
+  /** Columns of the file that differ from the template (only for `used`). */
+  differences: string[];
+  origin: 'used' | 'saved' | 'auto';
+  /** Values the template gives every row, by template key (e.g. metode_pembayaran → Kontrak). */
+  constants: Record<string, string>;
+}
+
+/**
  * A source-file layout saved as a Template Mapping (`/ai/v1/import-mappings`):
  * how the columns of one recurring Excel format fill an import template. Shared
  * by every user; only column names and mapping rules are kept, never cell values.
@@ -164,11 +176,13 @@ export interface AiImportJob {
   } | null;
   /** Backend rejection (422) when the upload failed. */
   errors: ImportRowError[];
+  /** The Template Mapping the rows were mapped with, or that this mapping was saved as. */
+  template?: AiTemplateRef | null;
   /**
-   * The Template Mapping the rows were mapped with, or that this mapping was
-   * saved as; `differences` lists the columns of the file that differ from it.
+   * "Simpan sebagai template" may be offered: every row passed and the job is
+   * not a template already (absent on jobs stored before it existed).
    */
-  template?: (AiMappingRef & { differences: string[] }) | null;
+  can_save_template?: boolean;
 }
 
 export type AiPart =

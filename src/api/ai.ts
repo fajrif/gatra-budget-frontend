@@ -30,6 +30,8 @@ export interface AiApi {
   streamChat: (id: UUID, body: AiChatRequest, options: StreamOptions) => Promise<void>;
   uploadFile: (file: File) => Promise<AiFileRef>;
   downloadFile: (file: AiFileRef) => Promise<void>;
+  /** An import job as it is now (after its template was renamed or deleted, say). */
+  getImportJob: (jobId: UUID) => Promise<AiImportJob>;
   /** Corrects cells of an import job and validates it again. */
   patchImportJob: (jobId: UUID, patches: AiRowPatch[]) => Promise<AiImportJob>;
   /** Uploads a validated job to the backend import endpoint (only on the user's confirmation). */
@@ -159,6 +161,7 @@ const httpAiApi: AiApi = {
     const res = await aiHttp.get<Blob>(`/files/${file.id}/download`, { responseType: 'blob' });
     saveAs(res.data, file.filename);
   },
+  getImportJob: async (jobId) => (await aiHttp.get<AiImportJob>(`/import-jobs/${jobId}`)).data,
   patchImportJob: async (jobId, patches) =>
     (await aiHttp.patch<AiImportJob>(`/import-jobs/${jobId}/rows`, { patches })).data,
   commitImportJob: async (jobId) => (await aiHttp.post<AiImportJob>(`/import-jobs/${jobId}/commit`)).data,

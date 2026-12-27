@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  BookmarkCheck,
   BookmarkPlus,
   CircleCheck,
   Download,
@@ -12,9 +13,11 @@ import {
   TriangleAlert,
   Upload,
 } from 'lucide-react';
+import RenameImportMappingDialog from '@/components/dialogs/masters/RenameImportMappingDialog';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useConfirm } from '@/hooks/useConfirm';
+import { useImportMappings } from '@/hooks/useImportMappings';
 import type { AiImportIssue, AiImportJob, AiImportMapping, AiRowPatch } from '@/types';
 import { formatDateTime, IMPORT_KIND_META } from '@/utils/aiAssistant';
 import { formatRupiah } from '@/utils/formatters';
@@ -32,6 +35,9 @@ interface ImportProposalCardProps {
   onCommit: () => Promise<AiImportJob>;
   onDownload: () => Promise<void>;
   onSaveTemplate: (name: string) => Promise<AiImportMapping>;
+  /** The template it was saved as got a new name: read the job again. */
+  onTemplateRenamed: () => Promise<unknown>;
+  onDeleteTemplate: () => Promise<void>;
 }
 
 type Pill = { tone: 'amber' | 'green' | 'red'; text: string };
@@ -73,12 +79,17 @@ export const ImportProposalCard = ({
   onCommit,
   onDownload,
   onSaveTemplate,
+  onTemplateRenamed,
+  onDeleteTemplate,
 }: ImportProposalCardProps) => {
   const confirm = useConfirm();
   const { toast } = useToast();
+  const { data: savedTemplates = [], refetch: refetchTemplates } = useImportMappings();
   const [fixing, setFixing] = useState<number | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const [renaming, setRenaming] = useState<AiImportMapping | null>(null);
+  const [deletingTemplate, setDeletingTemplate] = useState(false);
   const meta = IMPORT_KIND_META[job.kind];
 
   if (superseded) {
@@ -98,8 +109,10 @@ export const ImportProposalCard = ({
   const issueRows = job.issue_rows;
   const unlisted = job.issue_count - job.issues.length;
   const template = job.template ?? null;
-  // A clean mapping can become a template, unless it already is one exactly.
-  const canSaveTemplate = job.issue_count === 0 && !committing && (!template || template.differences.length > 0);
+  // A clean mapping can become a template, unless it already is one exactly (the service decides).
+  const canSaveTemplate = (job.can_save_template ?? false) && !committing;
+  const autoSaved = template?.origin === 'auto' ? template : null;
+  const autoSavedTemplate = autoSaved ? savedTemplates.find((m) => m.id === autoSaved.id) : undefined;
   const created = job.dry_run?.created ?? 0;
   const updated = job.dry_run?.updated ?? 0;
 
@@ -167,6 +180,38 @@ export const ImportProposalCard = ({
     }
   };
 
+  const handleRenameTemplate = async () => {
+    if (!autoSaved) return;
+    const found = autoSavedTemplate ?? (await refetchTemplates()).data?.find((m) => m.id === autoSaved.id);
+    if (found) {
+      setRenaming(found);
+      return;
+    }
+    toast({ title: 'Template tidak ditemukan', description: 'Mungkin sudah dihapus. Kartu diperbarui.', variant: 'destructive' });
+    void onTemplateRenamed();
+  };
+
+  const handleDeleteTemplate = async () => {
+    if (!autoSaved) return;
+    const ok = await confirm({
+      title: 'Hapus template?',
+      message: `Template “${autoSaved.name}” dihapus untuk semua user. File dengan format ini akan dipetakan AI dari awal lagi.`,
+      variant: 'danger',
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+    });
+    if (!ok) return;
+    setDeletingTemplate(true);
+    try {
+      await onDeleteTemplate();
+      toast({ title: 'Template dihapus', description: `Template “${autoSaved.name}” dihapus.`, variant: 'success' });
+    } catch (error) {
+      toast({ title: 'Template belum dihapus', description: getErrorMessage(error, 'Coba lagi sebentar lagi.'), variant: 'destructive' });
+    } finally {
+      setDeletingTemplate(false);
+    }
+  };
+
   const facts = blocking
     ? [
         { label: 'Siap', value: `${job.total_rows - issueRows} baris` },
@@ -197,7 +242,52 @@ export const ImportProposalCard = ({
           </span>
         </div>
 
-        {template && (
+        {autoSaved && (
+          <div className="flex items-start gap-2.5 border-t border-slate-100 px-4 py-2.5 text-sm">
+            <BookmarkCheck className="mt-0.5 h-4 w-4 shrink-0 text-green-700" />
+            <div className="min-w-0 flex-1">
+              <p className="text-slate-600">
+                Format file ini otomatis disimpan sebagai template{' '}
+                <span className="font-medium text-slate-900">{autoSaved.name}</span>, jadi file berikutnya dengan format yang sama
+                tidak perlu dipetakan ulang.
+              </p>
+              {Object.keys(autoSaved.constants).length > 0 && (
+                <p className="mt-1 text-xs text-slate-500">
+                  Ikut tersimpan sebagai nilai tetap untuk semua baris:{' '}
+                  {Object.entries(autoSaved.constants).map(([key, value], index) => (
+                    <span key={key}>
+                      {index > 0 && ', '}
+                      <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px] text-slate-700">{key}</code> “{value}”
+                    </span>
+                  ))}
+                  . Periksa lagi bila nilainya berbeda di file berikutnya.
+                </p>
+              )}
+              {autoSavedTemplate?.can_manage !== false && (
+                <div className="mt-1.5 flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => void handleRenameTemplate()}
+                    className="rounded text-xs font-medium text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Ubah nama
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingTemplate}
+                    onClick={() => void handleDeleteTemplate()}
+                    className="inline-flex items-center rounded text-xs font-medium text-red-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                  >
+                    {deletingTemplate && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+                    Hapus template
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {template && !autoSaved && (
           <div className="flex items-start gap-2.5 border-t border-slate-100 px-4 py-2.5 text-sm">
             <FileCog className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
             <div className="min-w-0">
@@ -336,6 +426,15 @@ export const ImportProposalCard = ({
         open={savingTemplate}
         onClose={() => setSavingTemplate(false)}
         onSave={onSaveTemplate}
+      />
+      <RenameImportMappingDialog
+        mapping={renaming}
+        mappings={savedTemplates}
+        onClose={() => setRenaming(null)}
+        onFinish={(shouldRefresh) => {
+          setRenaming(null);
+          if (shouldRefresh) void onTemplateRenamed();
+        }}
       />
     </div>
   );

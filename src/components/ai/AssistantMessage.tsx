@@ -15,6 +15,8 @@ export interface ProposalActions {
   commit: (job: AiImportJob) => Promise<AiImportJob>;
   download: (file: AiFileRef) => Promise<void>;
   saveTemplate: (job: AiImportJob, name: string) => Promise<AiImportMapping>;
+  refreshJob: (job: AiImportJob) => Promise<AiImportJob>;
+  deleteTemplate: (job: AiImportJob) => Promise<void>;
 }
 
 interface AssistantMessageProps {
@@ -128,6 +130,8 @@ export const AssistantMessage = ({ message, canRetry, onRetry, isSuperseded, act
                   onApplyFix={(patches) => actions.applyFix(part.job.id, patches)}
                   onCommit={() => actions.commit(part.job)}
                   onSaveTemplate={(name) => actions.saveTemplate(part.job, name)}
+                  onTemplateRenamed={() => actions.refreshJob(part.job)}
+                  onDeleteTemplate={() => actions.deleteTemplate(part.job)}
                   onDownload={() => (part.job.output_file ? actions.download(part.job.output_file) : Promise.resolve())}
                 />
               );

@@ -29,6 +29,7 @@ export type {
   AiImportMappingListResponse,
   AiMappingField,
   AiMappingRef,
+  AiTemplateRef,
   AiMessage,
   AiMessagesResponse,
   AiPart,
