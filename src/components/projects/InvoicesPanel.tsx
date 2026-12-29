@@ -150,7 +150,10 @@ const InvoicesPanel = ({ projectId }: InvoicesPanelProps) => {
                 <div className="text-right">
                   <p className="font-medium text-slate-900">{formatRupiah(inv.nilai)}</p>
                   {inv.status === 'Kliring' && inv.nilai_penerimaan != null && (
-                    <p className="text-xs text-green-700">Diterima {formatRupiah(inv.nilai_penerimaan)}</p>
+                    <p className="text-xs text-green-700">
+                      Diterima {formatRupiah(inv.nilai_penerimaan)}
+                      {inv.nilai_ppn > 0 && ` + PPN ${formatRupiah(inv.nilai_ppn)}`}
+                    </p>
                   )}
                   <p className="text-xs text-slate-500">Fee {formatRupiah(inv.manajemen_fee)}</p>
                 </div>

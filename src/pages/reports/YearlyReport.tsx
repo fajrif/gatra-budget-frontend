@@ -54,20 +54,28 @@ const DETAIL_COLUMNS: { key: ValueKey; label: string }[] = [
   { key: 'total_pengeluaran', label: 'Total Pengeluaran' },
   { key: 'tagihan', label: 'Tagihan' },
   { key: 'penerimaan', label: 'Penerimaan' },
+  { key: 'ppn', label: 'PPN' },
+  { key: 'penerimaan_ppn', label: 'Penerimaan + PPN' },
   { key: 'potongan', label: 'Potongan' },
   { key: 'manajemen_fee', label: 'Manajemen Fee' },
   { key: 'selisih', label: 'Selisih' },
 ];
 
 const ALL_COLUMN_KEYS = DETAIL_COLUMNS.map((c) => c.key);
-const COLUMNS_STORAGE_KEY = 'yearly_report_columns';
+const COLUMNS_STORAGE_KEY = 'yearly_report_columns_v2';
+/** Choice saved before the PPN columns existed; they are switched on for it. */
+const OLD_COLUMNS_STORAGE_KEY = 'yearly_report_columns';
+const PPN_COLUMN_KEYS: ValueKey[] = ['ppn', 'penerimaan_ppn'];
 
 /** Reads the saved column choice; anything missing or invalid falls back to all columns. */
 const loadVisibleColumns = (): ValueKey[] => {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(COLUMNS_STORAGE_KEY) ?? 'null');
+    const current = localStorage.getItem(COLUMNS_STORAGE_KEY);
+    let saved: unknown = JSON.parse(current ?? localStorage.getItem(OLD_COLUMNS_STORAGE_KEY) ?? 'null');
     if (Array.isArray(saved)) {
-      const valid = ALL_COLUMN_KEYS.filter((k) => saved.includes(k));
+      if (current === null) saved = [...saved, ...PPN_COLUMN_KEYS];
+      const chosen = saved as unknown[];
+      const valid = ALL_COLUMN_KEYS.filter((k) => chosen.includes(k));
       if (valid.length > 0) return valid;
     }
   } catch {
@@ -188,6 +196,7 @@ const YearlyReport = () => {
                   hanya menampilkan Pengeluaran Proyek, sehingga Beban Operasional tidak ikut dihitung.
                   Tab Arus Kas menghitung Tagihan per bulan tagihan dan Penerimaan per bulan bayar. Tab
                   Periode Tagihan menempatkan Tagihan dan Penerimaan pada bulan periode tagihan invoice.
+                  PPN adalah uang pajak yang disetor Gatra, sehingga tidak masuk Penerimaan maupun Selisih.
                   Server menghitung semua angka.
                 </p>
               </div>

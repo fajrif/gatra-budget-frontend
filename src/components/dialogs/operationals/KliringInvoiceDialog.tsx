@@ -13,6 +13,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { getErrorMessage } from '@/utils/getErrorMessage';
 import { formatRupiah, formatDate } from '@/utils/formatters';
 import { kliringGapCents, makeKliringSchema, toCents, type KliringFormValues } from '@/utils/validations/Kliring';
+import { inclusivePPN, PPN_THRESHOLD } from '@/utils/ppn';
 import { cn } from '@/lib/utils';
 import { Plus, Trash2, Save, Loader2 } from 'lucide-react';
 import type { Invoice } from '@/types';
@@ -29,15 +30,22 @@ export interface KliringInvoiceDialogProps {
 /** Rupiah amount of a sen gap, for prefilling a new deduction row. */
 const gapAsRupiah = (cents: number) => (cents > 0 ? cents / 100 : 0);
 
-const toFormValues = (invoice: Invoice | null): KliringFormValues => ({
+/** A new clearing of a bill below Rp 10 juta starts with its PPN already split off. */
+const toFormValues = (invoice: Invoice | null): KliringFormValues => {
+  const cleared = invoice?.status === 'Kliring';
+  const nilai = invoice?.nilai ?? 0;
+  const ppn = cleared ? (invoice?.nilai_ppn ?? 0) : inclusivePPN(nilai);
+  return {
   tgl_bayar: invoice?.tgl_bayar ?? '',
-  nilai_penerimaan: invoice?.nilai_penerimaan ?? invoice?.nilai ?? 0,
+  nilai_penerimaan: invoice?.nilai_penerimaan ?? (toCents(nilai) - toCents(ppn)) / 100,
+  nilai_ppn: ppn,
   potongan: (invoice?.deductions ?? []).map((d) => ({
     deduction_type_id: d.deduction_type_id,
     jumlah: d.jumlah,
     keterangan: d.keterangan ?? '',
   })),
-});
+  };
+};
 
 const KliringInvoiceDialog = ({ isOpen, onClose, invoice, onFinish }: KliringInvoiceDialogProps) => {
   const { toast } = useToast();
@@ -73,8 +81,11 @@ const KliringInvoiceDialog = ({ isOpen, onClose, invoice, onFinish }: KliringInv
   const { fields, append, remove } = useFieldArray({ control, name: 'potongan' });
 
   const penerimaan = useWatch({ control, name: 'nilai_penerimaan' });
+  const ppn = useWatch({ control, name: 'nilai_ppn' });
   const potongan = useWatch({ control, name: 'potongan' });
-  const gap = kliringGapCents(nilai, Number(penerimaan) || 0, potongan ?? []);
+  const gap = kliringGapCents(nilai, Number(penerimaan) || 0, Number(ppn) || 0, potongan ?? []);
+  // The PPN field only exists for bills the client pays with PPN included.
+  const hasPPN = nilai > 0 && nilai < PPN_THRESHOLD;
   const totalPotongan = (potongan ?? []).reduce((sum, p) => sum + toCents(Number(p.jumlah) || 0), 0) / 100;
   const balanced = gap === 0;
 
@@ -84,6 +95,7 @@ const KliringInvoiceDialog = ({ isOpen, onClose, invoice, onFinish }: KliringInv
       return invoicesAPI.kliring(invoice.id, {
         tgl_bayar: data.tgl_bayar,
         nilai_penerimaan: data.nilai_penerimaan,
+        nilai_ppn: data.nilai_ppn,
         potongan: data.potongan.map((p) => ({
           deduction_type_id: p.deduction_type_id,
           jumlah: p.jumlah,
@@ -158,12 +170,22 @@ const KliringInvoiceDialog = ({ isOpen, onClose, invoice, onFinish }: KliringInv
               {errors.tgl_bayar && <p className="text-red-500 text-xs mt-1">{errors.tgl_bayar.message}</p>}
             </div>
             <div>
-              <Label>Nilai Penerimaan</Label>
+              <Label>{hasPPN ? 'Nilai Penerimaan (tanpa PPN)' : 'Nilai Penerimaan'}</Label>
               <CurrencyInput control={control} name="nilai_penerimaan" placeholder="Rp 0" className="mt-1" />
               {errors.nilai_penerimaan && (
                 <p className="text-red-500 text-xs mt-1">{errors.nilai_penerimaan.message}</p>
               )}
             </div>
+            {hasPPN && (
+              <div className="col-start-2">
+                <Label>Nilai PPN</Label>
+                <CurrencyInput control={control} name="nilai_ppn" placeholder="Rp 0" className="mt-1" />
+                <p className="text-xs text-slate-500 mt-1">
+                  PPN 11% dalam tagihan: {formatRupiah(inclusivePPN(nilai))}. Disetor Gatra ke kantor pajak.
+                </p>
+                {errors.nilai_ppn && <p className="text-red-500 text-xs mt-1">{errors.nilai_ppn.message}</p>}
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -233,6 +255,12 @@ const KliringInvoiceDialog = ({ isOpen, onClose, invoice, onFinish }: KliringInv
               <span className="text-slate-500">Nilai Penerimaan</span>
               <span>{formatRupiah(Number(penerimaan) || 0)}</span>
             </div>
+            {hasPPN && (
+              <div className="flex justify-between">
+                <span className="text-slate-500">Nilai PPN</span>
+                <span>{formatRupiah(Number(ppn) || 0)}</span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span className="text-slate-500">Total Potongan</span>
               <span>{formatRupiah(totalPotongan)}</span>

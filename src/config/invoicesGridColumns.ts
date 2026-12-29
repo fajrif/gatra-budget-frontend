@@ -19,9 +19,9 @@ export const paymentMethodBadgeClasses: Record<string, { bg: string; text: strin
   SPR: { bg: 'bg-purple-100', text: 'text-purple-800', border: 'border-purple-200' },
 };
 
-/** Nilai Tagihan minus Nilai Penerimaan for a cleared invoice; null while Submit. */
+/** Nilai Tagihan minus Nilai Penerimaan and PPN for a cleared invoice; null while Submit. */
 const potonganOf = (row: Invoice | undefined) =>
-  row && row.status === 'Kliring' ? Number(row.nilai) - Number(row.nilai_penerimaan ?? row.nilai) : null;
+  row && row.status === 'Kliring' ? Number(row.nilai) - Number(row.nilai_penerimaan ?? row.nilai) - Number(row.nilai_ppn ?? 0) : null;
 
 export const createInvoicesColumnDefs = ({
   onEdit,
@@ -85,6 +85,12 @@ export const createInvoicesColumnDefs = ({
     field: 'nilai_penerimaan',
     ...amountColumn(),
     headerName: 'Nilai Penerimaan',
+    valueFormatter: (p) => (p.value == null ? '-' : formatRupiah(p.value)),
+  },
+  {
+    headerName: 'PPN',
+    ...amountColumn(),
+    valueGetter: (p) => (p.data?.status === 'Kliring' ? Number(p.data.nilai_ppn ?? 0) : null),
     valueFormatter: (p) => (p.value == null ? '-' : formatRupiah(p.value)),
   },
   {

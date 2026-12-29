@@ -36,7 +36,7 @@ const ProjectFinancialSummary = ({ projectId }: ProjectFinancialSummaryProps) =>
     {
       label: 'Total Invoice',
       value: formatRupiah(summary.total_invoice),
-      hint: `${formatRupiah(summary.total_penerimaan)} diterima, ${formatRupiah(summary.total_potongan)} dipotong`,
+      hint: `${formatRupiah(summary.total_penerimaan)} diterima, ${summary.total_ppn > 0 ? `${formatRupiah(summary.total_ppn)} PPN, ` : ''}${formatRupiah(summary.total_potongan)} dipotong`,
     },
     {
       label: 'Profit Margin',

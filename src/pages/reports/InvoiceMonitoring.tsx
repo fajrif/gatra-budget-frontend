@@ -115,7 +115,7 @@ const InvoiceMonitoring = () => {
     : `tahun ${reportYear}`;
   // Bulan narrows by billing period, like Tahun does. The table then lists only the
   // matching invoices, still placed in the month they were billed in.
-  const { lines, total, received, deductions, unpaid, invoiceCount } = useMemo(() => {
+  const { lines, total, received, ppn, deductions, unpaid, invoiceCount } = useMemo(() => {
     const all = invoices ?? [];
     if (!reportMonth) return buildMonitoringLines(all, reportYear);
     const period = `${reportYear}-${reportMonth}`;
@@ -165,6 +165,7 @@ const InvoiceMonitoring = () => {
     data.push(
       totalLine('Total', total),
       totalLine('Total Diterima', received),
+      totalLine('Total PPN', ppn),
       totalLine('Total Potongan', deductions),
       totalLine('Total Belum Dibayar', unpaid),
     );
@@ -190,7 +191,7 @@ const InvoiceMonitoring = () => {
       { header: 'Status Tagihan', key: 'status', width: 16 },
     ];
     const columns = baseColumns.map((c) => ({ ...c, italicWhen: (l: ExportLine) => l.outsideYear }));
-    await exportToExcel(data, columns, filename, `Monitoring ${reportYear}`, { boldLastRows: 3 });
+    await exportToExcel(data, columns, filename, `Monitoring ${reportYear}`, { boldLastRows: 4 });
   };
 
   return (
@@ -382,6 +383,15 @@ const InvoiceMonitoring = () => {
                       </TableCell>
                       <TableCell className="text-right font-semibold whitespace-nowrap">
                         {formatRupiah(received)}
+                      </TableCell>
+                      <TableCell />
+                    </TableRow>
+                    <TableRow>
+                      <TableCell colSpan={5} className="font-semibold">
+                        Total PPN
+                      </TableCell>
+                      <TableCell className="text-right font-semibold whitespace-nowrap">
+                        {formatRupiah(ppn)}
                       </TableCell>
                       <TableCell />
                     </TableRow>

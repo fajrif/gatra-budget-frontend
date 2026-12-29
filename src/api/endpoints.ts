@@ -249,10 +249,11 @@ export interface InvoicePayload {
   manajemen_fee: number;
 }
 
-/** Body of PUT /invoices/{id}/kliring: the payment date, received amount and deductions. */
+/** Body of PUT /invoices/{id}/kliring: the payment date, received amount, PPN and deductions. */
 export interface KliringPayload {
   tgl_bayar: string;
   nilai_penerimaan: number;
+  nilai_ppn: number;
   potongan: { deduction_type_id: UUID; jumlah: number; keterangan?: string }[];
 }
 

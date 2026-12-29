@@ -5,15 +5,16 @@ import { formatRupiah } from '@/utils/formatters';
 const toCents = (value: number) => Math.round(value * 100);
 
 /**
- * Kliring form: the payment date, the amount received and the deductions that
- * explain the gap. The rule matches the server: nilai_penerimaan + SUM(potongan)
- * must equal the invoice's Nilai Tagihan, compared in sen.
+ * Kliring form: the payment date, the amount received, the PPN included in it and
+ * the deductions that explain the gap. The rule matches the server:
+ * nilai_penerimaan + nilai_ppn + SUM(potongan) must equal the invoice's Nilai Tagihan, compared in sen.
  */
 export const makeKliringSchema = (nilai: number, tglTagihan: string) =>
   z
     .object({
       tgl_bayar: z.string().min(1, 'Tanggal bayar wajib diisi'),
       nilai_penerimaan: z.number({ error: 'Nilai penerimaan wajib diisi' }).min(0, 'Nilai penerimaan tidak boleh negatif'),
+      nilai_ppn: z.number({ error: 'Nilai PPN wajib diisi' }).min(0, 'Nilai PPN tidak boleh negatif'),
       potongan: z.array(
         z.object({
           deduction_type_id: z.string().min(1, 'Pilih jenis potongan'),
@@ -27,7 +28,7 @@ export const makeKliringSchema = (nilai: number, tglTagihan: string) =>
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tgl_bayar'], message: 'Tanggal bayar harus setelah tanggal tagihan' });
       }
       const potonganCents = data.potongan.reduce((sum, p) => sum + toCents(p.jumlah), 0);
-      const gap = toCents(nilai) - toCents(data.nilai_penerimaan) - potonganCents;
+      const gap = toCents(nilai) - toCents(data.nilai_penerimaan) - toCents(data.nilai_ppn) - potonganCents;
       if (gap > 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -45,8 +46,8 @@ export const makeKliringSchema = (nilai: number, tglTagihan: string) =>
 
 export type KliringFormValues = z.infer<ReturnType<typeof makeKliringSchema>>;
 
-/** Sen still unexplained: Nilai Tagihan minus received amount minus deductions. */
-export const kliringGapCents = (nilai: number, penerimaan: number, potongan: { jumlah: number }[]) =>
-  toCents(nilai) - toCents(penerimaan || 0) - potongan.reduce((sum, p) => sum + toCents(p.jumlah || 0), 0);
+/** Sen still unexplained: Nilai Tagihan minus received amount, PPN and deductions. */
+export const kliringGapCents = (nilai: number, penerimaan: number, ppn: number, potongan: { jumlah: number }[]) =>
+  toCents(nilai) - toCents(penerimaan || 0) - toCents(ppn || 0) - potongan.reduce((sum, p) => sum + toCents(p.jumlah || 0), 0);
 
 export { toCents };

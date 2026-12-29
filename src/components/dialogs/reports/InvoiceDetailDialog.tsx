@@ -57,6 +57,7 @@ const InvoiceDetailDialog = ({ isOpen, onClose, invoice, groupName, onEdit, onKl
           <Row label="Nilai Penerimaan">
             {invoice.nilai_penerimaan != null ? formatRupiah(invoice.nilai_penerimaan) : '-'}
           </Row>
+          <Row label="Nilai PPN">{invoice.nilai_ppn > 0 ? formatRupiah(invoice.nilai_ppn) : '-'}</Row>
           <Row label="Potongan">
             {invoice.deductions && invoice.deductions.length > 0 ? (
               <ul className="space-y-0.5">
