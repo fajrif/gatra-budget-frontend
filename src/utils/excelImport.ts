@@ -101,15 +101,16 @@ const TEMPLATES: Record<ImportKind, TemplateDefinition> = {
       { key: 'periode_tagihan', label: 'Periode Tagihan', required: true, type: 'text', width: 26, note: 'bulan yang ditagih, format YYYY-MM, mis. 2026-02. Kontrak: tepat 1 bulan. SPR: boleh beberapa, pisahkan dengan koma, mis. 2026-03, 2026-04', example: '2026-09' },
       { key: 'tgl_bayar', label: 'Tanggal Bayar', required: false, type: 'date', width: 16, note: `${DATE_NOTE}; wajib bila Kliring, kosong bila Submit, harus setelah Tanggal Tagihan`, example: '2026-10-20' },
       { key: 'nilai', label: 'Nilai', required: true, type: 'number', width: 20, note: 'Nilai Tagihan: angka, harus lebih dari 0', example: 100000000 },
-      { key: 'nilai_penerimaan', label: 'Nilai Penerimaan', required: false, type: 'number', width: 20, note: 'hanya untuk Kliring; kosong = sama dengan Nilai; lebih kecil dari Nilai harus disertai Jenis Potongan', example: '' },
-      { key: 'jenis_potongan', label: 'Jenis Potongan', required: false, type: 'text', width: 22, note: 'nama di master potongan (mis. PPh Badan); wajib bila Nilai Penerimaan lebih kecil dari Nilai; hanya untuk Kliring', example: 'PPh Badan' },
+      { key: 'nilai_penerimaan', label: 'Nilai Penerimaan', required: false, type: 'number', width: 20, note: 'tanpa PPN; hanya untuk Kliring; kosong = Nilai dikurangi Nilai PPN; bila masih ada selisih harus disertai Jenis Potongan', example: '' },
+      { key: 'nilai_ppn', label: 'Nilai PPN', required: false, type: 'number', width: 20, note: 'hanya untuk Kliring dengan Nilai di bawah 10 juta; kosong = dihitung otomatis (11/111 dari Nilai); isi 0 bila tanpa PPN', example: '' },
+      { key: 'jenis_potongan', label: 'Jenis Potongan', required: false, type: 'text', width: 22, note: 'nama di master potongan (mis. PPh Badan); wajib bila Nilai Penerimaan + Nilai PPN lebih kecil dari Nilai; hanya untuk Kliring', example: 'PPh Badan' },
       { key: 'manajemen_fee', label: 'Manajemen Fee', required: false, type: 'number', width: 20, note: 'angka tetap; kosong = 0; tidak boleh melebihi Nilai', example: 5000000 },
       { key: 'description', label: 'Deskripsi', required: false, type: 'text', width: 40, note: 'opsional', example: '' },
     ],
     rules: [
       'No SP2K harus sudah ada di sistem (import Proyek terlebih dahulu).',
-      'Status Kliring wajib punya Tanggal Bayar; status Submit tidak boleh punya Tanggal Bayar dan Nilai Penerimaan.',
-      'Nilai Penerimaan + potongan harus sama dengan Nilai. Selisih dari Excel hanya bisa satu jenis potongan (kolom Jenis Potongan); potongan lebih dari satu diatur lewat tombol Kliring di aplikasi.',
+      'Status Kliring wajib punya Tanggal Bayar; status Submit tidak boleh punya Tanggal Bayar, Nilai Penerimaan, dan Nilai PPN.',
+      'Nilai Penerimaan + Nilai PPN + potongan harus sama dengan Nilai. Selisih dari Excel hanya bisa satu jenis potongan (kolom Jenis Potongan); potongan lebih dari satu diatur lewat tombol Kliring di aplikasi.',
       'Jenis Potongan harus sudah ada di Master Potongan.',
       'Tanggal Bayar harus setelah Tanggal Tagihan.',
       'Periode Tagihan boleh berbeda dari Tanggal Tagihan (mis. tagihan bulan Februari yang diterbitkan di Maret).',
@@ -294,6 +295,9 @@ const cellToText = (value: ExcelJS.CellValue): string => {
  * endpoint. Throws an Error with a user-facing message when the file is not a
  * usable template. Empty rows are skipped; `row` keeps the original sheet row.
  */
+/** Columns added after files were already made from the template: such a file may lack them. */
+const ADDED_COLUMNS = new Set(['nilai_ppn']);
+
 export const parseImportFile = async (file: File, kind: ImportKind): Promise<ImportRow[]> => {
   const definition = TEMPLATES[kind];
 
@@ -312,7 +316,9 @@ export const parseImportFile = async (file: File, kind: ImportKind): Promise<Imp
     columnByKey.set(cellToText(cell.value).toLowerCase(), colNumber);
   });
 
-  const missing = definition.columns.filter((col) => !columnByKey.has(col.key)).map((col) => col.key);
+  const missing = definition.columns
+    .filter((col) => !columnByKey.has(col.key) && !ADDED_COLUMNS.has(col.key))
+    .map((col) => col.key);
   if (missing.length > 0) {
     throw new Error(`Kolom tidak ditemukan: ${missing.join(', ')}. Gunakan template terbaru.`);
   }
@@ -323,7 +329,8 @@ export const parseImportFile = async (file: File, kind: ImportKind): Promise<Imp
     const row: ImportRow = { row: rowNumber };
     let hasValue = false;
     for (const col of definition.columns) {
-      let text = cellToText(sheetRow.getCell(columnByKey.get(col.key) as number).value);
+      const column = columnByKey.get(col.key);
+      let text = column === undefined ? '' : cellToText(sheetRow.getCell(column).value);
       // Excel may have turned a typed "2026-03" into a date (read back as 2026-03-01).
       if (col.key === 'periode_tagihan') text = text.replace(/(\d{4}-\d{2})-\d{2}/g, '$1');
       if (text !== '') hasValue = true;

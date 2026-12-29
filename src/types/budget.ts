@@ -171,8 +171,9 @@ export type PaymentMethod = 'Kontrak' | 'SPR';
 
 /**
  * Mirrors `models.Invoice`. `nilai` is the billed amount (Nilai Tagihan);
- * `nilai_penerimaan` is what the client actually paid (null while Submit) and
- * `deductions` explain the gap. `manajemen_fee` is a fixed amount typed in by the user.
+ * `nilai_penerimaan` is what the client actually paid without PPN (null while
+ * Submit), `nilai_ppn` the PPN included in the payment of a bill below Rp 10 juta,
+ * and `deductions` explain the rest. `manajemen_fee` is a fixed amount typed in by the user.
  */
 export interface Invoice {
   id: UUID;
@@ -188,6 +189,8 @@ export interface Invoice {
   periode_tagihan: string[];
   nilai: number;
   nilai_penerimaan?: number | null;
+  /** 0 while Submit and for bills of Rp 10 juta or more. */
+  nilai_ppn: number;
   deductions?: InvoiceDeduction[];
   description?: string | null;
   manajemen_fee: number;
@@ -215,6 +218,7 @@ export interface ProjectSummary {
   total_invoice: number;
   total_kliring: number;
   total_penerimaan: number;
+  total_ppn: number;
   total_potongan: number;
   total_outstanding: number;
   total_manajemen_fee: number;
@@ -228,7 +232,7 @@ export interface ProjectSummary {
 export type MonthlyReportBasis = 'kas' | 'periode';
 
 /** Mirrors `handlers.MonthlyReportRow`: one calendar month, month = "YYYY-MM". */
-export interface MonthlyReportRow {
+export interface MonthlyReportRow extends MonthlyMargin {
   month: string;
   /** Project expenses (transactions). */
   pengeluaran: number;
@@ -238,19 +242,37 @@ export interface MonthlyReportRow {
   total_pengeluaran: number;
   tagihan: number;
   penerimaan: number;
-  /** Deductions taken at Kliring: nilai - nilai_penerimaan. */
+  /** PPN received, to be remitted by Gatra; not part of selisih. */
+  ppn: number;
+  penerimaan_ppn: number;
+  /** Deductions taken at Kliring: nilai - nilai_penerimaan - nilai_ppn. */
   potongan: number;
   manajemen_fee: number;
   selisih: number;
 }
 
+/**
+ * Mirrors `handlers.MonthlyMargin`. All null unless the month has a bill and penerimaan
+ * equals tagihan; in the totals they cover only those months.
+ */
+export interface MonthlyMargin {
+  /** penerimaan - pengeluaran. */
+  margin: number | null;
+  margin_pct: number | null;
+  /** margin - operasional. */
+  selisih_operasional: number | null;
+  selisih_operasional_pct: number | null;
+}
+
 /** Mirrors `handlers.MonthlyReportTotals`. */
-export interface MonthlyReportTotals {
+export interface MonthlyReportTotals extends MonthlyMargin {
   pengeluaran: number;
   operasional: number;
   total_pengeluaran: number;
   tagihan: number;
   penerimaan: number;
+  ppn: number;
+  penerimaan_ppn: number;
   potongan: number;
   manajemen_fee: number;
   selisih: number;

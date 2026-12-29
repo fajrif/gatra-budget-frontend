@@ -90,7 +90,9 @@ export interface MonitoringResult {
   paid: number;
   /** Sum of the amount actually received (nilai_penerimaan) for the paid invoices. */
   received: number;
-  /** Deductions taken at Kliring: paid - received. */
+  /** PPN received for the paid invoices. */
+  ppn: number;
+  /** Deductions taken at Kliring: paid - received - ppn. */
   deductions: number;
   /** Sum of the invoices still in Submit (not yet paid). */
   unpaid: number;
@@ -114,6 +116,7 @@ export const buildMonitoringLines = (invoices: Invoice[], year: number): Monitor
   let total = 0;
   let unpaid = 0;
   let received = 0;
+  let ppn = 0;
   let invoiceCount = 0;
 
   for (const inv of invoices) {
@@ -126,7 +129,10 @@ export const buildMonitoringLines = (invoices: Invoice[], year: number): Monitor
     last = Math.max(last, idx);
     total += Number(inv.nilai);
     if (inv.status === 'Submit') unpaid += Number(inv.nilai);
-    if (inv.status === 'Kliring') received += Number(inv.nilai_penerimaan ?? inv.nilai);
+    if (inv.status === 'Kliring') {
+      received += Number(inv.nilai_penerimaan ?? inv.nilai);
+      ppn += Number(inv.nilai_ppn ?? 0);
+    }
     invoiceCount += 1;
   }
 
@@ -159,7 +165,7 @@ export const buildMonitoringLines = (invoices: Invoice[], year: number): Monitor
     });
   }
   const paid = total - unpaid;
-  return { lines, total, paid, received, deductions: paid - received, unpaid, invoiceCount };
+  return { lines, total, paid, received, ppn, deductions: paid - received - ppn, unpaid, invoiceCount };
 };
 
 /** "2026-02-10" -> "10/02/2026" (string split, so no timezone shift). */

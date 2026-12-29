@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { reportsAPI, projectsAPI } from '@/api/endpoints';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -39,44 +39,133 @@ const MONTH_NAMES = [
 
 type ChartMode = 'separate' | 'combined';
 
-/** Tabs of the Rincian per Bulan table: cash flow, or the month each invoice is for. */
-const BASIS_TABS: { value: MonthlyReportBasis; label: string; sheet: string; file: string }[] = [
-  { value: 'kas', label: 'Arus Kas', sheet: 'Arus Kas', file: '' },
-  { value: 'periode', label: 'Periode Tagihan', sheet: 'Periode Tagihan', file: '-Periode-Tagihan' },
+/** The Arus Kas tab is hidden unless the build sets this. */
+const SHOW_ARUS_KAS = import.meta.env.VITE_SHOW_ARUS_KAS === 'true';
+
+type TabKey = 'kas' | 'periode' | 'margin';
+
+type PercentKey = 'margin_pct' | 'selisih_operasional_pct';
+type ValueKey = Exclude<keyof MonthlyReportTotals, PercentKey>;
+
+interface DetailColumn {
+  key: ValueKey;
+  label: string;
+  /** Percentage shown beside the value, and as its own column in the export. */
+  percentKey?: PercentKey;
+  /** Shown in red below zero. */
+  signed?: boolean;
+}
+
+interface DetailTab {
+  value: TabKey;
+  label: string;
+  /** Which figures the server is asked for. */
+  basis: MonthlyReportBasis;
+  /** Excel sheet name, before the year (31 characters at most in all). */
+  sheet: string;
+  file: string;
+  storageKey: string;
+  /** In display order. Bulan is always shown. */
+  columns: DetailColumn[];
+}
+
+const PENGELUARAN: DetailColumn = { key: 'pengeluaran', label: 'Pengeluaran Proyek' };
+const OPERASIONAL: DetailColumn = { key: 'operasional', label: 'Beban Operasional' };
+const TAGIHAN: DetailColumn = { key: 'tagihan', label: 'Tagihan' };
+const PENERIMAAN: DetailColumn = { key: 'penerimaan', label: 'Penerimaan' };
+const PPN: DetailColumn = { key: 'ppn', label: 'PPN' };
+const PENERIMAAN_PPN: DetailColumn = { key: 'penerimaan_ppn', label: 'Penerimaan + PPN' };
+const MARGIN: DetailColumn = { key: 'margin', label: 'Margin', percentKey: 'margin_pct', signed: true };
+
+/** Choice saved before the PPN columns existed; they are switched on for it. */
+const OLD_KAS_STORAGE_KEY = 'yearly_report_columns';
+const KAS_STORAGE_KEY = 'yearly_report_columns_v2';
+const PANEL_STORAGE_KEY = 'yearly_report_show_operational_panel';
+
+/** Tabs of the Rincian per Bulan table: cash flow, the month each invoice is for, and margin. */
+const DETAIL_TABS: DetailTab[] = [
+  {
+    value: 'kas',
+    label: 'Arus Kas',
+    basis: 'kas',
+    sheet: 'Arus Kas',
+    file: '',
+    storageKey: KAS_STORAGE_KEY,
+    columns: [
+      PENGELUARAN,
+      OPERASIONAL,
+      { key: 'total_pengeluaran', label: 'Total Pengeluaran' },
+      TAGIHAN,
+      PENERIMAAN,
+      PPN,
+      PENERIMAAN_PPN,
+      { key: 'potongan', label: 'Potongan' },
+      { key: 'manajemen_fee', label: 'Manajemen Fee' },
+      { key: 'selisih', label: 'Selisih', signed: true },
+    ],
+  },
+  {
+    value: 'periode',
+    label: 'Periode Tagihan',
+    basis: 'periode',
+    sheet: 'Periode Tagihan',
+    file: '-Periode-Tagihan',
+    storageKey: 'yearly_report_periode_columns',
+    columns: [PENGELUARAN, TAGIHAN, PENERIMAAN, PPN, PENERIMAAN_PPN, MARGIN],
+  },
+  {
+    value: 'margin',
+    label: 'Margin vs Beban Operasional',
+    basis: 'periode',
+    sheet: 'Margin vs Operasional',
+    file: '-Margin-vs-Beban-Operasional',
+    storageKey: 'yearly_report_margin_columns',
+    columns: [
+      OPERASIONAL,
+      TAGIHAN,
+      PENERIMAAN,
+      MARGIN,
+      { key: 'selisih_operasional', label: 'Selisih', percentKey: 'selisih_operasional_pct', signed: true },
+    ],
+  },
 ];
 
-type ValueKey = keyof MonthlyReportTotals;
-
-/** Columns of the Rincian per Bulan table, in display order. Bulan is always shown. */
-const DETAIL_COLUMNS: { key: ValueKey; label: string }[] = [
-  { key: 'pengeluaran', label: 'Pengeluaran Proyek' },
-  { key: 'operasional', label: 'Beban Operasional' },
-  { key: 'total_pengeluaran', label: 'Total Pengeluaran' },
-  { key: 'tagihan', label: 'Tagihan' },
-  { key: 'penerimaan', label: 'Penerimaan' },
-  { key: 'potongan', label: 'Potongan' },
-  { key: 'manajemen_fee', label: 'Manajemen Fee' },
-  { key: 'selisih', label: 'Selisih' },
-];
-
-const ALL_COLUMN_KEYS = DETAIL_COLUMNS.map((c) => c.key);
-const COLUMNS_STORAGE_KEY = 'yearly_report_columns';
-
-/** Reads the saved column choice; anything missing or invalid falls back to all columns. */
-const loadVisibleColumns = (): ValueKey[] => {
+/** Reads one tab's saved column choice; anything missing or invalid falls back to all its columns. */
+const loadColumns = (tab: DetailTab): ValueKey[] => {
+  const all = tab.columns.map((c) => c.key);
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(COLUMNS_STORAGE_KEY) ?? 'null');
+    const current = localStorage.getItem(tab.storageKey);
+    const old = tab.storageKey === KAS_STORAGE_KEY ? localStorage.getItem(OLD_KAS_STORAGE_KEY) : null;
+    let saved: unknown = JSON.parse(current ?? old ?? 'null');
     if (Array.isArray(saved)) {
-      const valid = ALL_COLUMN_KEYS.filter((k) => saved.includes(k));
+      if (current === null) saved = [...saved, PPN.key, PENERIMAAN_PPN.key];
+      const chosen = saved as unknown[];
+      const valid = all.filter((k) => chosen.includes(k));
       if (valid.length > 0) return valid;
     }
   } catch {
     // fall through to the default
   }
-  return ALL_COLUMN_KEYS;
+  return all;
 };
 
+const loadAllColumns = () =>
+  Object.fromEntries(DETAIL_TABS.map((t) => [t.value, loadColumns(t)])) as Record<TabKey, ValueKey[]>;
+
+/** A margin the server left empty shows as "-". */
+const formatCell = (values: Partial<MonthlyReportTotals>, column: DetailColumn) => {
+  const value = values[column.key];
+  if (value == null) return '-';
+  const percent = column.percentKey ? values[column.percentKey] : null;
+  if (percent == null) return formatRupiah(value);
+  return `${formatRupiah(value)} (${percent.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%)`;
+};
+
+const isNegative = (values: Partial<MonthlyReportTotals>, column: DetailColumn) =>
+  column.signed === true && (values[column.key] ?? 0) < 0;
+
 const RUPIAH_FORMAT = '"Rp" #,##0;[Red]-"Rp" #,##0';
+const PERCENT_FORMAT = '0.0"%";[Red]-0.0"%"';
 
 const currentYear = new Date().getFullYear();
 const yearOptions = Array.from({ length: 7 }, (_, i) => {
@@ -93,20 +182,30 @@ const YearlyReport = () => {
   const [year, setYear] = useState(currentYear);
   const [projectId, setProjectId] = useState('');
   const [chartMode, setChartMode] = useState<ChartMode>('separate');
-  const [visibleColumns, setVisibleColumns] = useState<ValueKey[]>(loadVisibleColumns);
+  const [columnsByTab, setColumnsByTab] = useState(loadAllColumns);
+  const [showPanel, setShowPanel] = useState(() => localStorage.getItem(PANEL_STORAGE_KEY) !== 'false');
   const [showColumnSettings, setShowColumnSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
-  const [basis, setBasis] = useState<MonthlyReportBasis>('kas');
+  const [selectedTab, setSelectedTab] = useState<TabKey>('periode');
 
   useEffect(() => {
-    localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(visibleColumns));
-  }, [visibleColumns]);
+    DETAIL_TABS.forEach((t) => localStorage.setItem(t.storageKey, JSON.stringify(columnsByTab[t.value])));
+  }, [columnsByTab]);
+
+  useEffect(() => {
+    localStorage.setItem(PANEL_STORAGE_KEY, String(showPanel));
+  }, [showPanel]);
+
+  // Operational expenses belong to no project, so a project filter removes the margin tab.
+  const tabs = DETAIL_TABS.filter(
+    (t) => (t.value !== 'kas' || SHOW_ARUS_KAS) && (t.value !== 'margin' || !projectId),
+  );
+  const activeTab = tabs.find((t) => t.value === selectedTab) ?? DETAIL_TABS[1];
+  const { basis } = activeTab;
+  const visibleColumns = columnsByTab[activeTab.value];
 
   // The table and the export both read this one list, so they cannot differ.
-  const shownColumns = useMemo(
-    () => DETAIL_COLUMNS.filter((c) => visibleColumns.includes(c.key)),
-    [visibleColumns],
-  );
+  const shownColumns = activeTab.columns.filter((c) => visibleColumns.includes(c.key));
 
   const { data: projects } = useQuery({
     queryKey: ['projects-all'],
@@ -114,12 +213,12 @@ const YearlyReport = () => {
     select: (res) => res.data?.projects ?? [],
   });
 
-  // The chart and the table both show the active tab. The kas query is shared with the
-  // table's Arus Kas tab, so switching back to it costs no request.
+  // The chart and the table both show the active tab. The two periode tabs share one query.
   const { data: kasMonthly, isLoading: kasLoading } = useQuery({
     queryKey: ['reports', 'monthly', { year, project_id: projectId || undefined, basis: 'kas' }],
     queryFn: () => reportsAPI.getMonthly({ year, project_id: projectId || undefined, basis: 'kas' }),
     select: (res) => ({ rows: res.data?.rows ?? [], totals: res.data?.totals }),
+    enabled: basis === 'kas',
   });
 
   const { data: periodeMonthly, isLoading: periodeLoading } = useQuery({
@@ -130,7 +229,6 @@ const YearlyReport = () => {
   });
 
   const monthly = basis === 'kas' ? kasMonthly : periodeMonthly;
-  const activeTab = BASIS_TABS.find((t) => t.value === basis) ?? BASIS_TABS[0];
   const monthlyLoading = basis === 'kas' ? kasLoading : periodeLoading;
 
   const { data: operationalSummary } = useQuery({
@@ -147,19 +245,33 @@ const YearlyReport = () => {
     const rows = monthly?.rows ?? [];
     if (rows.length === 0 || !totals) throw new Error('Tidak ada data untuk diekspor');
 
-    type Line = { bulan: string } & Partial<Record<ValueKey, number>>;
+    type Line = { bulan: string } & Partial<MonthlyReportTotals>;
     const lines: Line[] = rows.map((r, i) => ({ bulan: MONTH_NAMES[i], ...r }));
     lines.push({ bulan: 'Total', ...totals });
 
     const columns: ExportColumn<Line>[] = [
       { header: 'Bulan', key: 'bulan', width: 16 },
-      ...shownColumns.map((c) => ({
-        header: c.label,
-        key: c.key,
-        width: 22,
-        accessor: (line: Line) => line[c.key] ?? 0,
-        numFmt: RUPIAH_FORMAT,
-      })),
+      ...shownColumns.flatMap((c) => {
+        const column: ExportColumn<Line> = {
+          header: c.label,
+          key: c.key,
+          width: 22,
+          accessor: (line) => line[c.key] ?? '-',
+          numFmt: RUPIAH_FORMAT,
+        };
+        const { percentKey } = c;
+        if (!percentKey) return [column];
+        return [
+          column,
+          {
+            header: `${c.label} %`,
+            key: percentKey,
+            width: 14,
+            accessor: (line: Line) => line[percentKey] ?? '-',
+            numFmt: PERCENT_FORMAT,
+          },
+        ];
+      }),
     ];
     await exportToExcel(lines, columns, filename, `${activeTab.sheet} ${year}`, { boldLastRow: true });
   };
@@ -186,8 +298,10 @@ const YearlyReport = () => {
                   Laporan ini hanya terlihat oleh administrator. Pengeluaran Proyek dihitung dari Transaksi
                   per bulan transaksi; Beban Operasional dari pengeluaran di luar proyek. Filter Proyek
                   hanya menampilkan Pengeluaran Proyek, sehingga Beban Operasional tidak ikut dihitung.
-                  Tab Arus Kas menghitung Tagihan per bulan tagihan dan Penerimaan per bulan bayar. Tab
-                  Periode Tagihan menempatkan Tagihan dan Penerimaan pada bulan periode tagihan invoice.
+                  {SHOW_ARUS_KAS && ' Tab Arus Kas menghitung Tagihan per bulan tagihan dan Penerimaan per bulan bayar.'}{' '}
+                  Tab Periode Tagihan menempatkan Tagihan dan Penerimaan pada bulan periode tagihan invoice.
+                  PPN adalah uang pajak yang disetor Gatra, sehingga tidak masuk Penerimaan, Margin maupun
+                  Selisih.
                   Server menghitung semua angka.
                 </p>
               </div>
@@ -297,9 +411,9 @@ const YearlyReport = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="text-sm font-semibold text-slate-900">Rincian per Bulan</h2>
-                <Tabs value={basis} onValueChange={(v) => setBasis(v as MonthlyReportBasis)}>
+                <Tabs value={activeTab.value} onValueChange={(v) => setSelectedTab(v as TabKey)}>
                   <TabsList>
-                    {BASIS_TABS.map((t) => (
+                    {tabs.map((t) => (
                       <TabsTrigger key={t.value} value={t.value}>
                         {t.label}
                       </TabsTrigger>
@@ -312,8 +426,8 @@ const YearlyReport = () => {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label="Atur kolom"
-                  title="Atur kolom"
+                  aria-label="Pengaturan"
+                  title="Pengaturan"
                   onClick={() => setShowColumnSettings(true)}
                 >
                   <Settings className="w-4 h-4" />
@@ -337,6 +451,9 @@ const YearlyReport = () => {
               <p className="mb-4 text-xs text-slate-500">
                 Tagihan dan penerimaan dikelompokkan per bulan periode tagihan, bukan per tanggal bayar.
                 Invoice SPR dihitung penuh di setiap bulan periodenya, sehingga Total dapat melebihi jumlah invoice.
+                {' '}Margin = Penerimaan − Pengeluaran Proyek, hanya dihitung jika Penerimaan sama dengan Tagihan
+                (selain itu "-"). Persentase dihitung terhadap Penerimaan, dan Total Margin serta Selisih hanya
+                menjumlahkan bulan yang bisa dihitung.
               </p>
             )}
             {monthlyLoading ? (
@@ -361,9 +478,9 @@ const YearlyReport = () => {
                         {shownColumns.map((c) => (
                           <TableCell
                             key={c.key}
-                            className={`text-right whitespace-nowrap ${c.key === 'selisih' && row.selisih < 0 ? 'text-red-600' : ''}`}
+                            className={`text-right whitespace-nowrap ${isNegative(row, c) ? 'text-red-600' : ''}`}
                           >
-                            {formatRupiah(row[c.key])}
+                            {formatCell(row, c)}
                           </TableCell>
                         ))}
                       </TableRow>
@@ -376,9 +493,9 @@ const YearlyReport = () => {
                         {shownColumns.map((c) => (
                           <TableCell
                             key={c.key}
-                            className={`text-right font-semibold whitespace-nowrap ${c.key === 'selisih' && totals.selisih < 0 ? 'text-red-600' : ''}`}
+                            className={`text-right font-semibold whitespace-nowrap ${isNegative(totals, c) ? 'text-red-600' : ''}`}
                           >
-                            {formatRupiah(totals[c.key])}
+                            {formatCell(totals, c)}
                           </TableCell>
                         ))}
                       </TableRow>
@@ -390,7 +507,7 @@ const YearlyReport = () => {
           </CardContent>
         </Card>
 
-        {!projectId && (
+        {!projectId && showPanel && (
           <Card className="border-none shadow-lg">
             <CardHeader className="border-b border-slate-100">
               <h2 className="text-sm font-semibold text-slate-900">Beban Operasional per Jenis {year}</h2>
@@ -434,10 +551,13 @@ const YearlyReport = () => {
       <ColumnSettingsDialog
         isOpen={showColumnSettings}
         onClose={() => setShowColumnSettings(false)}
-        columns={DETAIL_COLUMNS}
+        columns={activeTab.columns}
         selected={visibleColumns}
-        onSave={(keys) => {
-          setVisibleColumns(keys as ValueKey[]);
+        tabLabel={activeTab.label}
+        extraOption={{ label: 'Tampilkan panel Beban Operasional per Jenis', checked: showPanel }}
+        onSave={(keys, panel) => {
+          setColumnsByTab((prev) => ({ ...prev, [activeTab.value]: keys as ValueKey[] }));
+          setShowPanel(panel);
           setShowColumnSettings(false);
         }}
       />

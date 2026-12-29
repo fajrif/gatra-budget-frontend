@@ -13,6 +13,9 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 # VITE_AI_MOCK=true cannot turn the mock on: Vite never overrides an existing variable.
 ARG VITE_AI_MOCK=false
 ENV VITE_AI_MOCK=$VITE_AI_MOCK
+# true shows the "Arus Kas" tab in Laporan Tahunan.
+ARG VITE_SHOW_ARUS_KAS=false
+ENV VITE_SHOW_ARUS_KAS=$VITE_SHOW_ARUS_KAS
 
 RUN npm run build
 

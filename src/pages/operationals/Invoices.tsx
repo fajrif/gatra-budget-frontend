@@ -150,7 +150,7 @@ const Invoices = () => {
               • <strong className="font-semibold">Status:</strong> Submit = sudah ditagihkan; Kliring = sudah dibayar (diatur lewat aksi Kliring, bukan form ini)
             </p>
             <p>
-              • <strong className="font-semibold">Kliring:</strong> tanggal bayar, nilai penerimaan, dan potongan (PPh Badan, Denda, dst.); nilai penerimaan + potongan harus sama dengan Nilai Tagihan
+              • <strong className="font-semibold">Kliring:</strong> tanggal bayar, nilai penerimaan, PPN (tagihan di bawah Rp 10 juta), dan potongan (PPh Badan, Denda, dst.); nilai penerimaan + PPN + potongan harus sama dengan Nilai Tagihan
             </p>
             <p>
               • <strong className="font-semibold">Nilai Tagihan:</strong> nominal yang ditagihkan
@@ -162,7 +162,7 @@ const Invoices = () => {
               • <strong className="font-semibold">Deskripsi:</strong> keterangan tambahan (opsional)
             </p>
             <p>
-              • <strong className="font-semibold">Import Excel:</strong> unduh template, isi, lalu import; proyek dirujuk lewat No SP2K; No Invoice yang sudah ada diperbarui; Kliring dari Excel memakai Nilai Penerimaan (kosong = penuh) dan Jenis Potongan bila ada selisih; tidak ada yang tersimpan bila ada kesalahan
+              • <strong className="font-semibold">Import Excel:</strong> unduh template, isi, lalu import; proyek dirujuk lewat No SP2K; No Invoice yang sudah ada diperbarui; Kliring dari Excel memakai Nilai Penerimaan (kosong = Nilai dikurangi PPN), Nilai PPN (kosong = dihitung otomatis untuk tagihan di bawah Rp 10 juta) dan Jenis Potongan bila ada selisih; tidak ada yang tersimpan bila ada kesalahan
             </p>
           </div>
         </AboutCard>
