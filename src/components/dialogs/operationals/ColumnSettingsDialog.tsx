@@ -15,19 +15,33 @@ export interface ColumnSettingsDialogProps {
   columns: ColumnOption[];
   /** Keys currently shown. */
   selected: string[];
-  onSave: (keys: string[]) => void;
+  /** Name of the table tab the columns belong to. */
+  tabLabel: string;
+  /** One more show/hide switch below the columns, for something that is not a column. */
+  extraOption: { label: string; checked: boolean };
+  onSave: (keys: string[], extraChecked: boolean) => void;
 }
 
-const ColumnSettingsDialog = ({ isOpen, onClose, columns, selected, onSave }: ColumnSettingsDialogProps) => {
+const ColumnSettingsDialog = ({
+  isOpen,
+  onClose,
+  columns,
+  selected,
+  tabLabel,
+  extraOption,
+  onSave,
+}: ColumnSettingsDialogProps) => {
   const [draft, setDraft] = useState<string[]>(selected);
+  const [extraDraft, setExtraDraft] = useState(extraOption.checked);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setDraft(selected);
+      setExtraDraft(extraOption.checked);
       setError(null);
     }
-  }, [isOpen, selected]);
+  }, [isOpen, selected, extraOption.checked]);
 
   const toggle = (key: string) => {
     setError(null);
@@ -42,17 +56,18 @@ const ColumnSettingsDialog = ({ isOpen, onClose, columns, selected, onSave }: Co
       return;
     }
     // Keep the table's own column order regardless of click order.
-    onSave(allKeys.filter((k) => draft.includes(k)));
+    onSave(allKeys.filter((k) => draft.includes(k)), extraDraft);
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Atur Kolom</DialogTitle>
+          <DialogTitle>Pengaturan</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-slate-500">
-          Pilih kolom yang ditampilkan. Kolom Bulan selalu tampil. Hasil export mengikuti pilihan ini.
+          Pilih kolom yang ditampilkan pada tab {tabLabel}. Kolom Bulan selalu tampil. Hasil export mengikuti
+          pilihan ini.
         </p>
         <div className="space-y-2">
           {columns.map((c) => (
@@ -67,6 +82,15 @@ const ColumnSettingsDialog = ({ isOpen, onClose, columns, selected, onSave }: Co
             </label>
           ))}
         </div>
+        <label className="flex items-center gap-3 border-t border-slate-100 pt-3 text-sm text-slate-800 cursor-pointer">
+          <input
+            type="checkbox"
+            className="h-4 w-4 rounded border-slate-300 accent-blue-900"
+            checked={extraDraft}
+            onChange={() => setExtraDraft((prev) => !prev)}
+          />
+          {extraOption.label}
+        </label>
         {error && <p className="text-red-500 text-xs">{error}</p>}
         <DialogFooter>
           <Button
@@ -75,6 +99,7 @@ const ColumnSettingsDialog = ({ isOpen, onClose, columns, selected, onSave }: Co
             onClick={() => {
               setError(null);
               setDraft(allKeys);
+              setExtraDraft(true);
             }}
           >
             Pilih semua

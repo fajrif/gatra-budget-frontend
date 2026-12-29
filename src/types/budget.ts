@@ -232,7 +232,7 @@ export interface ProjectSummary {
 export type MonthlyReportBasis = 'kas' | 'periode';
 
 /** Mirrors `handlers.MonthlyReportRow`: one calendar month, month = "YYYY-MM". */
-export interface MonthlyReportRow {
+export interface MonthlyReportRow extends MonthlyMargin {
   month: string;
   /** Project expenses (transactions). */
   pengeluaran: number;
@@ -251,8 +251,21 @@ export interface MonthlyReportRow {
   selisih: number;
 }
 
+/**
+ * Mirrors `handlers.MonthlyMargin`. All null unless the month has a bill and penerimaan
+ * equals tagihan; in the totals they cover only those months.
+ */
+export interface MonthlyMargin {
+  /** penerimaan - pengeluaran. */
+  margin: number | null;
+  margin_pct: number | null;
+  /** margin - operasional. */
+  selisih_operasional: number | null;
+  selisih_operasional_pct: number | null;
+}
+
 /** Mirrors `handlers.MonthlyReportTotals`. */
-export interface MonthlyReportTotals {
+export interface MonthlyReportTotals extends MonthlyMargin {
   pengeluaran: number;
   operasional: number;
   total_pengeluaran: number;
